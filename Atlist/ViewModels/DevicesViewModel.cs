@@ -11,6 +11,9 @@ public partial class DevicesViewModel : ObservableObject
     private readonly IDeviceService _deviceService;
     private CancellationTokenSource? _scanCts;
 
+    [ObservableProperty]
+    private string _connectedSummary = "";
+
     public ObservableCollection<Device> Devices { get; } = new();
     public ObservableCollection<Device> NearbyDevices { get; } = new();
 
@@ -39,6 +42,8 @@ public partial class DevicesViewModel : ObservableObject
             {
                 Devices.Add(device);
             }
+            var numOfConnectedDevices = Devices.Count(d => d.Status == DeviceStatus.Connected);
+            ConnectedSummary = $"{numOfConnectedDevices} out of {Devices.Count} connected";
         }
         finally
         {

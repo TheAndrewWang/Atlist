@@ -12,10 +12,14 @@
 
         <!-- Header: big title on the left, "+" (pair a device) on the right -->
         <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
-            <Label Text="My devices"
-                   FontSize="32" FontAttributes="Bold"
-                   TextColor="{StaticResource Ink}"
-                   VerticalOptions="Center" />
+            <VerticalStackLayout VerticalOptions="Center" Spacing="2">
+                <Label Text="My devices"
+                       FontSize="32" FontFamily="OpenSansSemibold"
+                       TextColor="{StaticResource Ink}" />
+                <Label Text="{Binding ConnectedSummary}"
+                       FontSize="15"
+                       TextColor="{StaticResource Gray600}" />
+            </VerticalStackLayout>
             <Button Command="{Binding ScanDevicesCommand}" Grid.Column="1"
                     Text="+" FontSize="28"
                     WidthRequest="56" HeightRequest="56"
@@ -44,7 +48,7 @@
                 <!-- Section title + spinner while scanning -->
                 <HorizontalStackLayout Spacing="10">
                     <Label Text="Nearby devices"
-                           FontSize="16" FontAttributes="Bold"
+                           FontSize="16" FontFamily="OpenSansSemibold"
                            TextColor="{StaticResource Ink}"
                            VerticalOptions="Center" />
                     <ActivityIndicator IsRunning="{Binding IsScanning}"
@@ -100,7 +104,7 @@
                             <Grid ColumnDefinitions="*,Auto">
                                 <VerticalStackLayout>
                                     <Label Text="{Binding Name}"
-                                           FontSize="18" FontAttributes="Bold"
+                                           FontSize="18" FontFamily="OpenSansSemibold"
                                            TextColor="{StaticResource Ink}" />
                                     <Label Text="{Binding Location}"
                                            FontSize="13"
@@ -123,7 +127,7 @@
                                     </Border.Triggers>
 
                                     <Label Text="Connected"
-                                           FontSize="12" FontAttributes="Bold"
+                                           FontSize="12" FontFamily="OpenSansSemibold"
                                            TextColor="{StaticResource Primary}">
                                         <Label.Triggers>
                                             <DataTrigger TargetType="Label"
@@ -166,8 +170,8 @@
                                         <Setter Property="IsVisible" Value="False" />
                                     </DataTrigger>
                                 </Grid.Triggers>
-                                <Button Text="Send message" FontAttributes="Bold" CornerRadius="12" />
-                                <Button Grid.Column="1" Text="Settings" FontAttributes="Bold"
+                                <Button Text="Send message" FontFamily="OpenSansSemibold" CornerRadius="12" />
+                                <Button Grid.Column="1" Text="Settings" FontFamily="OpenSansSemibold"
                                         CornerRadius="12"
                                         BackgroundColor="Transparent"
                                         TextColor="{StaticResource Primary}"

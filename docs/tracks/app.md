@@ -53,7 +53,7 @@ Done during the repo reset:
   - Delete `MainPage.xaml(.cs)` and `Resources/Images/dotnet_bot.png`.
 - **Checkpoint:** the build has no errors. On an emulator, there are four tabs, they switch, and the background is cream.
 
-### [ ] 3. MVVM and a fake device service
+### [x] 3. MVVM and a fake device service
 - **Concepts:**
   - MVVM with CommunityToolkit.Mvvm: `[ObservableProperty]`, `[RelayCommand]`, `ObservableCollection<T>`.
   - Dependency injection: register services and pages in `MauiProgram.cs`.
@@ -110,6 +110,17 @@ Do these one at a time, in this order:
 ## Progress log
 
 Newest entry first. At the end of each session, write what you finished, what's half-done, and the next action.
+
+- **2026-11-27:**
+  - 3c done (`eb61e4a`): `DevicesViewModel` gets `IDeviceService` by constructor injection; it and `DevicesPage` are registered in `MauiProgram.cs`; `OnAppearing` runs `LoadDevicesCommand`.
+  - 3d mostly done (`90842db`), tested on the emulator:
+    - `DevicesPage.xaml`: header with "+", device cards (`CollectionView`, compiled bindings), status chip, LCD panel, buttons and offline note, all switched by `DataTrigger`s on `Status`. Claude wrote the XAML at Andrew's request.
+    - Colors: `ChipConnected` (typo fixed to `#DCEFE9`), `ChipOutOfRange`, `LcdText`.
+    - Temporary scan/pair test harness on the Devices page: "+" runs `ScanDevicesCommand` (`await foreach`, a fresh `CancellationTokenSource` with a 10 s timeout per scan, catches `OperationCanceledException`), and a Nearby box (`MultiTrigger`, `BindableLayout`) with Pair buttons that run `PairDevicesCommand` (`RelativeSource` binding) and then reload. It moves to `PairPage` in step 6.
+  - Emulator set up on Linux: AVD `pixel` (Android 36). Run it with `~/Android/Sdk/emulator/emulator -avd pixel &`, then `dotnet build Atlist/Atlist.csproj -f net10.0-android -t:Run`.
+  - Covered: binding context per template, DataTrigger vs MultiTrigger, `IAsyncEnumerable` + `await foreach`, `CancellationTokenSource` vs token, `RelativeSource` for commands inside templates.
+  - Not done in 3d: the "2 of 3 connected" subtitle, and bold text (`FontAttributes="Bold"` has no effect because `Styles.xaml` forces `OpenSansRegular`; use `FontFamily="OpenSansSemibold"`). Nit: `PairDevicesAsync` handles one device, so it could be renamed `PairDeviceAsync`.
+  - **Next:** add a `ConnectedSummary` `[ObservableProperty]` to `DevicesViewModel` and set it at the end of `LoadDevicesAsync`, with a `Label` under the title. Fix the bold text, then tick step 3 and start step 4 (`Controls/LcdPreview.xaml`).
 
 - **2026-11-20:**
   - 3b done and committed. Builds with 0 errors. Only warning: CS0067 (`Pressed` never raised yet), expected until the fake can simulate a press.
