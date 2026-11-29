@@ -71,7 +71,7 @@ Done during the repo reset:
   - `ViewModels/DevicesViewModel.cs`, and the Devices cards in `Views/DevicesPage.xaml`: name, location, status chip, a dark LCD preview `Border`, and Send / Settings buttons.
 - **Checkpoint:** Devices shows the three fake devices, matching Design.pdf page 2.
 
-### [ ] 4. Send screen
+### [x] 4. Send screen
 - **Concepts:** two-way binding, computed properties (the `11 / 16` counter), `Entry.MaxLength`, and a reusable `ContentView`.
 - **Build:**
   - `Controls/LcdPreview.xaml`: bindable `Line1` and `Line2` in a monospace font. It's reused on Devices, Quick messages and Settings.
@@ -111,6 +111,16 @@ Do these one at a time, in this order:
 
 Newest entry first. At the end of each session, write what you finished, what's half-done, and the next action.
 
+- **2026-11-28:**
+  - Switched working style: Andrew makes the design decisions, Claude writes the code and explains it (VibeWise learn mode, notes in `.vibe-wise/`).
+  - 4a done: `Controls/LcdPreview.xaml(.cs)`, a `ContentView` with bindable `Line1`/`Line2` (Andrew chose: control, these two only). The Devices cards use it; the out-of-range trigger stays on the page.
+  - 4b done, tested on the emulator: `ViewModels/SendViewModel.cs`, `ViewModels/TargetChip.cs`, `Views/SendPage.xaml(.cs)`, registered in `MauiProgram.cs`, new `Error` color.
+    - Andrew's decisions: one target at a time, plus "All devices"; check lines as the caregiver types; bad text stays in the box with a red border and a message.
+    - Claude's additions (approved): `MaxLength="16"` blocks length; `TargetChip` holds chip state; first chip selected by default; Send disabled on errors or when both lines are empty; "Sent to ..." status line.
+  - Not wired yet: the "Quick messages" link and the Devices card's "Send message" button (step 7).
+  - Covered: binding basics (BindingContext, inheritance, `BindableProperty`, `x:Reference`). Needs reinforcement.
+  - **Next:** commit, then step 5: `Services/ProtocolEncoder.cs` and the `Atlist.Tests` xUnit project.
+
 - **2026-11-27:**
   - 3c done (`eb61e4a`): `DevicesViewModel` gets `IDeviceService` by constructor injection; it and `DevicesPage` are registered in `MauiProgram.cs`; `OnAppearing` runs `LoadDevicesCommand`.
   - 3d mostly done (`90842db`), tested on the emulator:
@@ -119,8 +129,7 @@ Newest entry first. At the end of each session, write what you finished, what's 
     - Temporary scan/pair test harness on the Devices page: "+" runs `ScanDevicesCommand` (`await foreach`, a fresh `CancellationTokenSource` with a 10 s timeout per scan, catches `OperationCanceledException`), and a Nearby box (`MultiTrigger`, `BindableLayout`) with Pair buttons that run `PairDevicesCommand` (`RelativeSource` binding) and then reload. It moves to `PairPage` in step 6.
   - Emulator set up on Linux: AVD `pixel` (Android 36). Run it with `~/Android/Sdk/emulator/emulator -avd pixel &`, then `dotnet build Atlist/Atlist.csproj -f net10.0-android -t:Run`.
   - Covered: binding context per template, DataTrigger vs MultiTrigger, `IAsyncEnumerable` + `await foreach`, `CancellationTokenSource` vs token, `RelativeSource` for commands inside templates.
-  - Not done in 3d: the "2 of 3 connected" subtitle, and bold text (`FontAttributes="Bold"` has no effect because `Styles.xaml` forces `OpenSansRegular`; use `FontFamily="OpenSansSemibold"`). Nit: `PairDevicesAsync` handles one device, so it could be renamed `PairDeviceAsync`.
-  - **Next:** add a `ConnectedSummary` `[ObservableProperty]` to `DevicesViewModel` and set it at the end of `LoadDevicesAsync`, with a `Label` under the title. Fix the bold text, then tick step 3 and start step 4 (`Controls/LcdPreview.xaml`).
+  - Later the same day: the "X out of Y connected" subtitle and bold text (`FontFamily="OpenSansSemibold"`) were added, and step 3 was ticked.
 
 - **2026-11-20:**
   - 3b done and committed. Builds with 0 errors. Only warning: CS0067 (`Pressed` never raised yet), expected until the fake can simulate a press.

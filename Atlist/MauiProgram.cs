@@ -25,6 +25,8 @@ namespace Atlist
             builder.Services.AddSingleton<IDeviceService, FakeDeviceService>();
             builder.Services.AddTransient<DevicesViewModel>();
             builder.Services.AddTransient<DevicesPage>();
+            builder.Services.AddTransient<SendViewModel>();
+            builder.Services.AddTransient<SendPage>();
 
             return builder.Build();
         }

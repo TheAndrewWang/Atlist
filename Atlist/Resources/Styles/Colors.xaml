@@ -35,6 +35,7 @@
     <Color x:Key="ChipConnected">#DCEFE9</Color>
     <Color x:Key="ChipOutOfRange">#F3E3D2</Color>
     <Color x:Key="LcdText">#9EE7F5</Color>
+    <Color x:Key="Error">#B3261E</Color>
 
     <SolidColorBrush x:Key="PrimaryBrush" Color="{StaticResource Primary}"/>
     <SolidColorBrush x:Key="SecondaryBrush" Color="{StaticResource Secondary}"/>
