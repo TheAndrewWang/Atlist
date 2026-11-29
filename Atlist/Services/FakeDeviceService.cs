@@ -98,7 +98,15 @@ public class FakeDeviceService : IDeviceService
         return Task.CompletedTask;
     }
 
-    public event Action<string, int>? Pressed;
+    // The fake never raises these: there's no radio. They exist because IDeviceService requires them.
+#pragma warning disable CS0067
+    public event Action<string, int, bool>? Pressed;
+    public event Action<Device>? StatusChanged;
+    public event Action<string>? Restarted;
+#pragma warning restore CS0067
+
+    public Task StartAsync() => Task.CompletedTask;
+    public Task StopAsync() => Task.CompletedTask;
 
     public async IAsyncEnumerable<Device> ScanAsync([EnumeratorCancellation] CancellationToken ct)
     {

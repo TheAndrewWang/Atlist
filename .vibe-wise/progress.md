@@ -19,3 +19,9 @@
 - Introduced: unit tests / xUnit; a net10.0 test project can't reference the net10.0-android app; three project-layout options; throw vs. sanitize vs. result type.
 - Learner first said "make an API" (mixed up web APIs with project structure) and "fail the unit test" (mixed up the test with runtime behavior); both were clarified.
 - Learner decided: shared library Atlist.Core; throw exceptions so bugs are loud.
+
+## BLE connection design (step 6a)
+- Introduced: GATT service/characteristics, write vs notify; notifications need a live connection; Android background limits (foreground service); press count resets on reboot.
+- Learner reasoning: first said connect only to send (the caregiver is often out of range). Revised to: stay connected while nearby so presses arrive, and catch up on reconnect. Scoped it to app-open only. Wants the UI to say when a device restarted and its count was lost. Noted Wi-Fi as a possible later transport.
+- Learner confused Kevin's Python BLE server with the app's BleDeviceService client; clarified with the track diagram.
+- Implemented 2026-11-29 (6a): BleDeviceService per the learner's design. Approved AI additions: fake on the emulator; pair via Android settings until 6b; Checklist-XXXX names; first count is a baseline; disconnect when backgrounded. Not yet tested on hardware.

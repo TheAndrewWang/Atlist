@@ -112,6 +112,17 @@ Do these one at a time, in this order:
 
 Newest entry first. At the end of each session, write what you finished, what's half-done, and the next action.
 
+- **2026-11-29:**
+  - Step 6a code done; it **builds and runs on the emulator** (fake service), but it **has not been tested on a real phone yet**.
+    - Andrew's decisions: stay connected to paired devices that are nearby, only while the app is open (no background); on every reconnect, catch up on missed presses; if the press count goes down, show that the device restarted and the earlier count is lost. Wi-Fi could later be another `IDeviceService`.
+    - `Services/BleDeviceService.cs` (Plugin.BLE 3.2.1): finds paired `Checklist-` devices, runs one `KeepConnectedAsync` loop per device (15 s connect timeout, 10 s retry), and on connect sends `clock`, subscribes to `press`, then reads `press` to catch up. `SendAsync` writes the encoded `message` (`Waiting` if not connected, `Failed` if the write fails). `ScanAsync` filters by the `Checklist-` name. `PairAsync` throws until 6b.
+    - `IDeviceService`: `Pressed(id, newPresses, whileAway)`, plus new `StatusChanged`, `Restarted`, `StartAsync` and `StopAsync`.
+    - `App.xaml.cs` asks for the Nearby devices permission (`Platforms/Android/BluetoothPermissions.cs`, manifest updated), then starts on window Created/Resumed and stops on Stopped. Deny shows an alert (tested).
+    - DI: the emulator gets `FakeDeviceService`, a phone gets `BleDeviceService`. `DevicesViewModel`/`DevicesPage` are now singletons; the view model listens to the events and fills a new "Recent activity" box.
+    - The Send status line now also reports failed writes.
+  - Limits until step 7.1: names show as `Checklist-XXXX`, and the first count after launch is only a starting point.
+  - **Next:** test on a real phone with Kevin and Ethan. Pair the phone with the board in Android Bluetooth settings (passkey from the LCD), run `ble_server.py --bridge real`, then check: the chip turns Connected; Send shows the message on the LCD; a button press shows in Recent activity; walk out of range and back, pressing while away, and check that "while away" shows; restart the board and check the restart line. Then 6b (Pair screen).
+
 - **2026-11-28 (later):**
   - Step 5 done. Andrew's decisions: a shared `Atlist.Core` library (plain `net10.0`); the encoder throws on bad input so bugs are loud.
     - `Atlist.Core/`: `Models/Device.cs` and `Message.cs` (moved from `Atlist/Models`, same `Atlist.Models` namespace), `Protocol/ProtocolRules.cs` (16 characters, ASCII 32–126, no `|`, resetHours 1–168), `Protocol/ProtocolEncoder.cs` (static: `EncodeMessage`, `EncodeClock`, `EncodeConfig`, `ParsePress`).

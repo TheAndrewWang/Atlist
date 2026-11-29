@@ -9,7 +9,7 @@
              Title="My devices"
              Shell.NavBarIsVisible="False">
 
-    <Grid RowDefinitions="Auto,Auto,*" Padding="16,24,16,0" RowSpacing="16">
+    <Grid RowDefinitions="Auto,Auto,Auto,*" Padding="16,24,16,0" RowSpacing="16">
 
         <!-- Header: big title on the left, "+" (pair a device) on the right -->
         <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
@@ -84,8 +84,32 @@
             </VerticalStackLayout>
         </Border>
 
+        <!-- Recent activity: presses (live or caught up after reconnecting) and restarts.
+             Hidden until something happens. -->
+        <Border Grid.Row="2"
+                BackgroundColor="{StaticResource CardBackground}"
+                Stroke="{StaticResource CardBorder}" StrokeThickness="1"
+                StrokeShape="RoundRectangle 16" Padding="16,12">
+            <Border.Triggers>
+                <DataTrigger TargetType="Border" Binding="{Binding RecentActivity.Count}" Value="0">
+                    <Setter Property="IsVisible" Value="False" />
+                </DataTrigger>
+            </Border.Triggers>
+            <VerticalStackLayout Spacing="6">
+                <Label Text="Recent activity" FontSize="16" FontFamily="OpenSansSemibold"
+                       TextColor="{StaticResource Ink}" />
+                <VerticalStackLayout BindableLayout.ItemsSource="{Binding RecentActivity}" Spacing="4">
+                    <BindableLayout.ItemTemplate>
+                        <DataTemplate x:DataType="x:String">
+                            <Label Text="{Binding .}" FontSize="13" TextColor="{StaticResource Gray600}" />
+                        </DataTemplate>
+                    </BindableLayout.ItemTemplate>
+                </VerticalStackLayout>
+            </VerticalStackLayout>
+        </Border>
+
         <!-- One card per Device in DevicesViewModel.Devices -->
-        <CollectionView Grid.Row="2" ItemsSource="{Binding Devices}">
+        <CollectionView Grid.Row="3" ItemsSource="{Binding Devices}">
             <CollectionView.ItemsLayout>
                 <LinearItemsLayout Orientation="Vertical" ItemSpacing="16" />
             </CollectionView.ItemsLayout>

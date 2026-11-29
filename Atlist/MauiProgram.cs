@@ -22,9 +22,14 @@ namespace Atlist
     		builder.Logging.AddDebug();
 #endif
 
-            builder.Services.AddSingleton<IDeviceService, FakeDeviceService>();
-            builder.Services.AddTransient<DevicesViewModel>();
-            builder.Services.AddTransient<DevicesPage>();
+            // The emulator has no Bluetooth, so it gets the fake; a real phone gets the real thing.
+            builder.Services.AddSingleton<IDeviceService>(_ =>
+                DeviceInfo.Current.DeviceType == DeviceType.Virtual
+                    ? new FakeDeviceService()
+                    : new BleDeviceService());
+            // Singleton: it listens to the service's events and keeps the activity list for the whole session.
+            builder.Services.AddSingleton<DevicesViewModel>();
+            builder.Services.AddSingleton<DevicesPage>();
             builder.Services.AddTransient<SendViewModel>();
             builder.Services.AddTransient<SendPage>();
 

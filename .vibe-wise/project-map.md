@@ -12,7 +12,7 @@ Caregiver Android app that sends two-line messages to checklist devices (Arduino
 - Models: Atlist.Core/Models/Device.cs, Message.cs (moved in step 5)
 - Atlist.Core (net10.0 library), implemented 2026-11-28. Learner chose: shared library; throw on bad input. AI additions (approved): ProtocolRules shared with SendViewModel, static encoder, standard exception types, InvariantCulture numbers.
 - Atlist.Tests (xUnit): ProtocolEncoderTests.cs, 25 tests
-- Services: Atlist/Services/IDeviceService.cs, FakeDeviceService.cs (in-memory)
+- Services: Atlist/Services/IDeviceService.cs, FakeDeviceService.cs (in-memory), BleDeviceService.cs (Plugin.BLE; 6a implemented 2026-11-29 but not tested on hardware). Learner chose: stay connected while the app is open, catch up on reconnect, report restarts. DI: fake on the emulator, BLE on a phone.
 - ViewModels: Atlist/ViewModels/DevicesViewModel.cs (CommunityToolkit.Mvvm)
 - Views: Atlist/Views/DevicesPage.xaml (full); SendPage, SchedulePage, HistoryPage (placeholders)
 - Controls: Atlist/Controls/LcdPreview.xaml(.cs), implemented 2026-11-28. Learner chose a ContentView with only Line1/Line2. AI additions (approved): the out-of-range trigger stays on the page; x:Reference binding; "" defaults. Used in the DevicesPage cards.
@@ -21,7 +21,8 @@ Caregiver Android app that sends two-line messages to checklist devices (Arduino
 - Send: Atlist/ViewModels/SendViewModel.cs, TargetChip.cs, Atlist/Views/SendPage.xaml, implemented 2026-11-28. Learner chose: single target + All devices, validate as typing, red border + message. AI additions (approved): MaxLength 16, TargetChip, first chip default, Send disabled on errors/empty, status line.
 
 ## Main Flow
-DevicesPage --binds--> DevicesViewModel --IDeviceService--> FakeDeviceService (later BleDeviceService)
+DevicesPage --binds--> DevicesViewModel --IDeviceService--> Fake (emulator) | BleDeviceService (phone) --BLE GATT--> ble_server.py on the UNO Q --Bridge--> sketch
+App window Created/Resumed -> permission -> StartAsync; Stopped -> StopAsync
 
 ## Data and Trust Boundaries
 - No persistence yet (step 7).
@@ -33,4 +34,4 @@ DevicesPage --binds--> DevicesViewModel --IDeviceService--> FakeDeviceService (l
 - Emulator: ~/Android/Sdk/emulator/emulator -avd pixel &, then add -t:Run to the build
 
 ## Unknowns
-- Plugin.BLE support for net10.0-android (step 6)
+- Real-phone test of 6a (M2); Pair screen (6b)

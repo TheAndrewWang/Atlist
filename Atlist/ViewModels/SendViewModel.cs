@@ -124,7 +124,7 @@ public partial class SendViewModel : ObservableObject
             : Targets.Where(t => t.Device is not null).Select(t => t.Device!).ToList();
 
         // One Message per device, because each one gets its own delivery status.
-        int waiting = 0;
+        int waiting = 0, failed = 0;
         foreach (var device in devices)
         {
             var message = new Message
@@ -138,10 +138,12 @@ public partial class SendViewModel : ObservableObject
             await _deviceService.SendAsync(message, device);
             if (message.DeliveryStatus == DeliveryStatus.Waiting)
                 waiting++;
+            else if (message.DeliveryStatus == DeliveryStatus.Failed)
+                failed++;
         }
 
-        StatusMessage = waiting == 0
-            ? $"Sent to {SelectedTarget.Name}"
-            : $"Sent to {SelectedTarget.Name}. {waiting} out of range, waiting to deliver.";
+        StatusMessage = $"Sent to {SelectedTarget.Name}."
+            + (waiting > 0 ? $" {waiting} out of range, waiting to deliver." : "")
+            + (failed > 0 ? $" {failed} failed. Check the device is on and try again." : "");
     }
 }
