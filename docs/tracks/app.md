@@ -15,6 +15,7 @@
   ```
   Then add `export ANDROID_HOME=$HOME/Android/Sdk` to `~/.bashrc`.
 - Build check, on either OS: `dotnet build Atlist/Atlist.csproj -f net10.0-android`
+- Tests, on either OS: `dotnet test Atlist.Tests`
 - For step 6 you need a **real Android phone**. The emulator has no Bluetooth.
 - **Android only for now.** Follow the "iOS later" rules in [README.md](README.md) so iOS stays cheap to add.
 
@@ -79,10 +80,10 @@ Done during the repo reset:
   - Input rules from Protocol.md: at most 16 characters per line, printable ASCII only, **no `|`**. Show the caregiver why input is blocked.
 - **Checkpoint:** typing updates the preview live. Send adds a record to the fake service.
 
-### [ ] 5. Payload encoding (testable without hardware)
+### [x] 5. Payload encoding (testable without hardware)
 - **Concepts:** one place that turns models into Protocol.md strings, and unit tests with xUnit.
 - **Build:**
-  - `Services/ProtocolEncoder.cs`: `string EncodeMessage(Message m)`, `string EncodeClock(DateTimeOffset now)`, `string EncodeConfig(Device d)`, `int ParsePress(string payload)`.
+  - `Atlist.Core/Protocol/ProtocolEncoder.cs` (a plain `net10.0` library, so tests can reference it; the models moved there too): `string EncodeMessage(Message m)`, `string EncodeClock(DateTimeOffset now)`, `string EncodeConfig(Device d)`, `int ParsePress(string payload)`.
   - A small test project, `Atlist.Tests`, that checks each one against the examples in Protocol.md.
 - **Checkpoint:** `dotnet test` passes. `EncodeMessage` gives exactly `Take meds|With breakfast|1|0` for the Protocol.md example.
 
@@ -110,6 +111,14 @@ Do these one at a time, in this order:
 ## Progress log
 
 Newest entry first. At the end of each session, write what you finished, what's half-done, and the next action.
+
+- **2026-11-28 (later):**
+  - Step 5 done. Andrew's decisions: a shared `Atlist.Core` library (plain `net10.0`); the encoder throws on bad input so bugs are loud.
+    - `Atlist.Core/`: `Models/Device.cs` and `Message.cs` (moved from `Atlist/Models`, same `Atlist.Models` namespace), `Protocol/ProtocolRules.cs` (16 characters, ASCII 32–126, no `|`, resetHours 1–168), `Protocol/ProtocolEncoder.cs` (static: `EncodeMessage`, `EncodeClock`, `EncodeConfig`, `ParsePress`).
+    - `SendViewModel.Validate` now calls `ProtocolRules.CheckText`, so the screen and the encoder share one rule.
+    - `Atlist.Tests/ProtocolEncoderTests.cs`: 25 xUnit tests, covering every Protocol.md example plus bad input. `dotnet test Atlist.Tests` passes 25/25, and the Android build passes.
+    - Both projects are in `Atlist.slnx`; the app references `Atlist.Core`.
+  - **Next:** step 6 (real BLE). It needs M1 from the device tracks first. Check whether Plugin.BLE supports net10.0-android before starting.
 
 - **2026-11-28:**
   - Switched working style: Andrew makes the design decisions, Claude writes the code and explains it (VibeWise learn mode, notes in `.vibe-wise/`).

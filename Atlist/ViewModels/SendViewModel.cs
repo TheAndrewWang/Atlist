@@ -2,14 +2,13 @@ namespace Atlist.ViewModels;
 
 using System.Collections.ObjectModel;
 using Atlist.Models;
+using Atlist.Protocol;
 using Atlist.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
 public partial class SendViewModel : ObservableObject
 {
-    public const int MaxLineLength = 16; // LCD width, from Protocol.md
-
     private readonly IDeviceService _deviceService;
 
     public SendViewModel(IDeviceService deviceService)
@@ -56,8 +55,8 @@ public partial class SendViewModel : ObservableObject
     private string _statusMessage = "";
 
     // Computed properties: no field, worked out from the state above.
-    public string Line1Counter => $"{Line1.Length} / {MaxLineLength}";
-    public string Line2Counter => $"{Line2.Length} / {MaxLineLength}";
+    public string Line1Counter => $"{Line1.Length} / {ProtocolRules.MaxTextLength}";
+    public string Line2Counter => $"{Line2.Length} / {ProtocolRules.MaxTextLength}";
     public bool HasLine1Error => Line1Error != "";
     public bool HasLine2Error => Line2Error != "";
     public string SendButtonText => SelectedTarget is null ? "Send" : $"Send to {SelectedTarget.Name}";
@@ -75,18 +74,8 @@ public partial class SendViewModel : ObservableObject
         StatusMessage = "";
     }
 
-    // Protocol.md: printable ASCII (32-126) only, and never "|". Length is blocked by MaxLength in the XAML.
-    private static string Validate(string text)
-    {
-        foreach (char c in text)
-        {
-            if (c == '|')
-                return "\"|\" isn't allowed.";
-            if (c < 32 || c > 126)
-                return "Only letters, numbers and basic punctuation. No emoji or accents.";
-        }
-        return "";
-    }
+    // The rules live in Atlist.Core so the encoder uses the exact same check.
+    private static string Validate(string text) => ProtocolRules.CheckText(text);
 
     [RelayCommand]
     private async Task LoadTargetsAsync()

@@ -9,7 +9,9 @@ Caregiver Android app that sends two-line messages to checklist devices (Arduino
 - Screens come from docs/Design.pdf.
 
 ## Components (implemented)
-- Models: Atlist/Models/Device.cs, Message.cs
+- Models: Atlist.Core/Models/Device.cs, Message.cs (moved in step 5)
+- Atlist.Core (net10.0 library), implemented 2026-11-28. Learner chose: shared library; throw on bad input. AI additions (approved): ProtocolRules shared with SendViewModel, static encoder, standard exception types, InvariantCulture numbers.
+- Atlist.Tests (xUnit): ProtocolEncoderTests.cs, 25 tests
 - Services: Atlist/Services/IDeviceService.cs, FakeDeviceService.cs (in-memory)
 - ViewModels: Atlist/ViewModels/DevicesViewModel.cs (CommunityToolkit.Mvvm)
 - Views: Atlist/Views/DevicesPage.xaml (full); SendPage, SchedulePage, HistoryPage (placeholders)
@@ -27,7 +29,8 @@ DevicesPage --binds--> DevicesViewModel --IDeviceService--> FakeDeviceService (l
 
 ## Build and Deployment
 - dotnet build Atlist/Atlist.csproj -f net10.0-android
+- dotnet test Atlist.Tests
 - Emulator: ~/Android/Sdk/emulator/emulator -avd pixel &, then add -t:Run to the build
 
 ## Unknowns
-- ProtocolEncoder and test project (step 5)
+- Plugin.BLE support for net10.0-android (step 6)

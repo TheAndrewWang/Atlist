@@ -14,3 +14,8 @@
 
 ## Earlier history
 - Steps 0–3 were done in tutor mode; see the Progress log in docs/tracks/app.md for the concepts covered.
+
+## Protocol encoding (step 5)
+- Introduced: unit tests / xUnit; a net10.0 test project can't reference the net10.0-android app; three project-layout options; throw vs. sanitize vs. result type.
+- Learner first said "make an API" (mixed up web APIs with project structure) and "fail the unit test" (mixed up the test with runtime behavior); both were clarified.
+- Learner decided: shared library Atlist.Core; throw exceptions so bugs are loud.
