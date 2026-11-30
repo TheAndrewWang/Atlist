@@ -16,5 +16,5 @@ __pycache__/
 .venv/
 
 # Device runtime state
-device/state.json
-device/.state.json.*.tmp
+device/server/state.json
+device/server/.state.json.*.tmp

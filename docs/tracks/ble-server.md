@@ -2,7 +2,7 @@
 
 **Owner:** Kevin
 **Branch:** `ble-server`
-**Code lives in:** `device/`, the UNO Q app folder shared with the firmware track. Step 0 confirms the exact layout App Lab wants.
+**Code lives in:** `device/server/`, the UNO Q app folder shared with the firmware track (firmware is in `device/sketch/`). Layout agreed with Ethan 2026-11-13; see `docs/tracks/README.md`.
 **Builds against:** `docs/Protocol.md`: all of it, because this track sits in the middle
 **Tests alone with:** **nRF Connect** (a free phone app that can read and write any BLE characteristic) in place of the C# app, and a `FakeBridge` in place of the sketch
 

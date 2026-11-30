@@ -21,6 +21,7 @@ from bless import (
 from dbus_next.errors import DBusError
 
 from bridge import Bridge, FakeBridge, RealBridge
+from pairing import PairMode
 from protocol import (
     Clock,
     Config,
@@ -200,7 +201,11 @@ async def main(use_real_bridge: bool) -> None:
         logger.info(f"Loaded state.json: {state.config}")
         _run(bridge.rest(state.config.rest1, state.config.rest2))
     else:
-        logger.info("No config in state.json yet")
+        # Protocol.md "Before the first rest": the sketch ignores presses until
+        # Python sends a rest, so send a default even on an unconfigured device
+        # (otherwise the button is dead until the app writes config).
+        logger.info("No config in state.json yet; sending default rest")
+        _run(bridge.rest("Atlist", "No task loaded"))
 
     name = device_name(bluetooth_address())
     server = BlessServer(name=name, loop=loop)
@@ -209,27 +214,43 @@ async def main(use_real_bridge: bool) -> None:
 
     await server.add_new_service(SERVICE_UUID)
 
-    # Phone -> device: write only.
+    # Phone -> device: write only. Protocol.md Pairing: every characteristic
+    # needs an encrypted (paired) link, so an unpaired phone can't write.
+    # bless maps write_encryption_required to BlueZ's "encrypt-write" flag.
     for uuid in (MESSAGE_UUID, CLOCK_UUID, CONFIG_UUID):
         await server.add_new_characteristic(
             SERVICE_UUID,
             uuid,
             GATTCharacteristicProperties.write,
             None,
-            GATTAttributePermissions.writeable,
+            GATTAttributePermissions.writeable
+            | GATTAttributePermissions.write_encryption_required,
         )
 
-    # Device -> phone: read + notify, starting at "0".
+    # Device -> phone: read + notify, starting at "0". Reading also needs an
+    # encrypted link (read_encryption_required -> BlueZ "encrypt-read").
     await server.add_new_characteristic(
         SERVICE_UUID,
         PRESS_UUID,
         GATTCharacteristicProperties.read | GATTCharacteristicProperties.notify,
         bytearray(b"0"),
-        GATTAttributePermissions.readable,
+        GATTAttributePermissions.readable
+        | GATTAttributePermissions.read_encryption_required,
     )
 
     await server.start()
     bridge.on_pressed(lambda count: notify_press(server, count))
+
+    # Step 7: passkey pairing. bless has no agent, so PairMode registers a
+    # BlueZ DisplayOnly agent and drives the pairable window. It's additive, so
+    # if BlueZ/D-Bus is unavailable the rest of the server still runs.
+    try:
+        pairing = await PairMode.create(bridge)
+        bridge.on_pair_hold(pairing.on_pair_hold)
+    except Exception as e:
+        pairing = None
+        logger.warning(f"Pairing unavailable: {e!r}")
+
     logger.info(f"Advertising as {name}. Ctrl+C to stop.")
 
     try:
@@ -237,6 +258,8 @@ async def main(use_real_bridge: bool) -> None:
             await asyncio.sleep(1)
     finally:
         # Runs on Ctrl+C too, so BlueZ is left clean.
+        if pairing is not None:
+            await pairing.close()
         await server.stop()
         logger.info("Stopped.")
 
