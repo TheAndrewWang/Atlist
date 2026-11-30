@@ -27,7 +27,7 @@ It's the device's Bluetooth side. The UNO Q's Bluetooth is on its Linux side, no
 
 ## Steps
 
-### [ ] 0. Get Python and BLE running on the UNO Q (do this first)
+### [x] 0. Get Python and BLE running on the UNO Q (do this first)
 - **Why first:** the whole design assumes the UNO Q's Linux side can run a BLE server. If it can't, the team needs to know this week.
 - **Do:**
   - Find out how Python runs on the UNO Q: through App Lab (possibly in a container) or directly over SSH. Check that it can reach BlueZ: `bluetoothctl show`.
@@ -47,7 +47,7 @@ It's the device's Bluetooth side. The UNO Q's Bluetooth is on its Linux side, no
   - `print()` every write.
 - **Checkpoint:** nRF Connect lists `Checklist-XXXX`, shows the four characteristics, and a write shows up in your terminal.
 
-### [ ] 2. Parse and validate payloads (no Bluetooth needed)
+### [x] 2. Parse and validate payloads (no Bluetooth needed)
 - **Concepts:** keep the rules apart from the Bluetooth code so you can test them with pytest on any machine. Raise an exception for bad input, then turn it into a BLE write error.
 - **Build:** `protocol.py`:
   - `parse_message(data: bytes) -> Message` (`line1`, `line2`, `beep`, `hold`)
@@ -83,7 +83,7 @@ It's the device's Bluetooth side. The UNO Q's Bluetooth is on its Linux side, no
   - Load `state.json` at startup and send the resting screen.
 - **Checkpoint:** restart the server and the resting screen comes back from `state.json`.
 
-### [ ] 6. Real Bridge (M1, with the firmware track)
+### [x] 6. Real Bridge (M1, with the firmware track)
 - **Build:** `RealBridge`, using the Bridge calls you found in step 0. Choose `FakeBridge` or `RealBridge` with a command-line flag.
 - **Checkpoint (M1):** writing `Drink water|Glass by sink|1|0` from nRF Connect shows it on the LCD with a beep. Pressing the real button sends a `press` notification.
 
@@ -112,6 +112,20 @@ It's the device's Bluetooth side. The UNO Q's Bluetooth is on its Linux side, no
 ## Progress log
 
 Newest entry first. At the end of each session, write what you finished, what's half-done, and the next action.
+
+- **2026-11-30: Step 6 DONE — M1 checkpoint passed on the board.** Full Protocol loop verified across both tracks on real hardware, against `ble_server.py --bridge real`.
+  - **Setup:** flashed the current firmware sketch (`origin/firmware` `f9990a9`, step 7) into App Lab app `test1` — `cp device/sketch/sketch.{ino,yaml}` into `~/ArduinoApps/test1/sketch/`, then `arduino-app-cli app restart ~/ArduinoApps/test1`. nRF Connect on an iPhone, device `Checklist-F279`.
+  - **Gotcha that gates M1:** before the sketch was flashed, the router socket existed (another app) but the server's startup `rest` returned `BridgeError('rest: method rest not available (code 2)')`. The `pressed`/`pair_hold` **registrations succeeding does not prove the sketch is providing** — only a `rest`/`show` without a code-2 does. After flashing, startup `rest('TAKE MEDS', 'Due 8:00 AM')` from `state.json` was accepted (error gone).
+  - **Checkpoint passed:**
+    - Write `Drink water|Glass by sink|1|0` to `message` (UUID `...0001`) → parsed `Message(line1='Drink water', line2='Glass by sink', beep=1, hold=0)`, `show(...)` accepted (no Bridge error), LCD showed it with a beep. `hold 0` worked: the next press dismissed it back to the resting screen.
+    - Pressed the real button → `pressed` notifications `1`→`5`, and `press` (UUID `...0002`) climbed on the phone.
+  - **Ticked this session by decision, not literal checkpoint:** step 0 (still open: the `device/` layout agreement with Ethan) and step 2 (still open: the ATT-0x80 `btmon` confirmation). Both are notes, not blockers.
+  - **Still open / needs the team:**
+    - **`device/` layout** still unagreed — firmware lives in `device/sketch/`, server in `device/` directly. Settle with Ethan **before the M1 PR into `main`**.
+    - **Two Protocol.md changes from Ethan (2026-11-30), both need all three owners:**
+      1. *"Before the first `rest`"*: the sketch ignores presses until the first `rest`, so Python must **always** send `rest` on startup. Our `main()` `else` branch currently sends nothing on an unconfigured device → dead button. **Decision (Kevin): accept** — `else` sends a default `rest("Atlist", "Not set up")`. **Not yet coded** (2 lines); do it once the team OKs the doc wording.
+      2. *"Done state" reboot persistence*: `done` lives only in MCU memory, so a reboot can re-show a completed task (double-dose risk). Persisting on the Python side is the right split but needs **two new Bridge calls** — a sketch→Python `done_changed(is_done)` notification and a sketch-provided `set_done()` to re-assert on boot — and overlaps the planned **"Status"** future contract, so pull in the **app owner**. Post-M1, belongs with step 8.
+  - **Next:** (a) get the team's OK on the two Protocol changes + the layout, then open the **M1 PR into `main`**; (b) code item-1's default `rest`; (c) start **step 7 (passkey pairing)**: BlueZ `DisplayOnly` agent (likely via `dbus-next`), require encryption on the four characteristics, go pairable for 2 min on `pair_hold`. The Bridge side (`pair_show`/`pair_end`/`on_pair_hold`) is already built.
 
 - **2026-11-20 (night): Step 6 code done, checkpoint waits on the sketch.** `RealBridge` is in `device/bridge.py`. Choose a bridge with `ble_server.py --bridge fake|real`. `fake` is the default.
   - **How it works:** an asyncio client for arduino-router's Unix socket (`$APP_SOCKET` or `/var/run/arduino-router.sock`), so it needs no thread.
