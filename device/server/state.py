@@ -36,6 +36,10 @@ class State:
     # Phone's time zone offset from UTC, in minutes, e.g. -240 for EDT.
     offset_minutes: int = 0
     config: Optional[Config] = None
+    # System-time epoch (seconds) when the reset cycle last fired clear_done.
+    # None until a config (with reset_hours) anchors it, so a reboot doesn't
+    # forget where the cycle was (step 8).
+    last_reset: Optional[float] = None
 
     def with_clock(self, clock: Clock, now: Optional[float] = None) -> "State":
         """Return a copy synced to a `clock` write received at system time `now`."""
@@ -45,6 +49,11 @@ class State:
 
     def with_config(self, config: Config) -> "State":
         return replace(self, config=config)
+
+    def with_reset(self, now: Optional[float] = None) -> "State":
+        """Anchor the reset cycle at system time `now` (default: real now)."""
+        now = time.time() if now is None else now
+        return replace(self, last_reset=now)
 
     def utc_now(self, now: Optional[float] = None) -> datetime:
         """The phone's idea of the current time, in UTC."""
@@ -65,10 +74,12 @@ def _from_json(data: dict) -> State:
     if not isinstance(data, dict):
         raise TypeError(f"expected a JSON object, got {type(data).__name__}")
     config = data.get("config")
+    last_reset = data.get("last_reset")
     return State(
         clock_skew=float(data.get("clock_skew", 0.0)),
         offset_minutes=int(data.get("offset_minutes", 0)),
         config=Config(**config) if config is not None else None,
+        last_reset=float(last_reset) if last_reset is not None else None,
     )
 
 
@@ -111,3 +122,15 @@ def save_state(state: State, path: Path = STATE_FILE) -> None:
         except FileNotFoundError:
             pass
         raise
+
+
+def reset_is_due(state: State, now: Optional[float] = None) -> bool:
+    """True when a reset cycle should fire `clear_done` (step 8).
+
+    Fires every `config.reset_hours` from `last_reset`. Returns False until a
+    config is set and the cycle has been anchored with `with_reset`.
+    """
+    if state.config is None or state.last_reset is None:
+        return False
+    now = time.time() if now is None else now
+    return now >= state.last_reset + state.config.reset_hours * 3600

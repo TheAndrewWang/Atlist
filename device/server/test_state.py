@@ -6,10 +6,12 @@ import pytest
 
 import state as state_mod
 from protocol import Clock, Config
-from state import State, load_state, save_state
+from state import State, load_state, reset_is_due, save_state
 
 CONFIG = Config(name="Take Meds", rest1="TAKE MEDS", rest2="Due 8:00 AM",
                 reset_hours=12, high_priority=1)
+CONFIG_1H = Config(name="Meds", rest1="TAKE MEDS", rest2="Due 8:00 AM",
+                   reset_hours=1, high_priority=0)
 
 
 # --- Clock ----------------------------------------------------------------------
@@ -99,3 +101,45 @@ def test_file_is_readable_json(tmp_path):
     data = json.loads(path.read_text())
     assert data["offset_minutes"] == -240
     assert data["config"]["rest1"] == "TAKE MEDS"
+
+
+# --- Reset cycles (step 8) --------------------------------------------------
+
+def test_with_reset_anchors_last_reset():
+    assert State(config=CONFIG).with_reset(now=1000.0).last_reset == 1000.0
+
+
+def test_last_reset_round_trips(tmp_path):
+    path = tmp_path / "state.json"
+    s = State(config=CONFIG, last_reset=1_700_000_000.0)
+    save_state(s, path)
+    assert load_state(path) == s
+
+
+def test_reset_not_due_without_config():
+    assert reset_is_due(State(last_reset=0.0), now=10**12) is False
+
+
+def test_reset_not_due_without_anchor():
+    assert reset_is_due(State(config=CONFIG_1H), now=10**12) is False
+
+
+def test_reset_due_only_at_or_after_the_hour():
+    s = State(config=CONFIG_1H).with_reset(now=1000.0)
+    assert reset_is_due(s, now=1000.0 + 3599) is False
+    assert reset_is_due(s, now=1000.0 + 3600) is True
+
+
+def test_reset_resumes_after_restart(tmp_path):
+    """Fires on time, then again a full cycle after a restart (not at once)."""
+    path = tmp_path / "state.json"
+    s = State(config=CONFIG_1H).with_reset(now=1000.0)
+    fired_at = 1000.0 + 3600
+    assert reset_is_due(s, now=fired_at)  # due one hour on
+    # The server re-anchors to the fire time and persists it.
+    save_state(s.with_reset(now=fired_at), path)
+    # "Restart": reload keeps the anchor, so it's not due again immediately.
+    reloaded = load_state(path)
+    assert reloaded.last_reset == fired_at
+    assert reset_is_due(reloaded, now=fired_at + 1) is False
+    assert reset_is_due(reloaded, now=fired_at + 3600) is True

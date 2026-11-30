@@ -11,6 +11,7 @@ import asyncio
 import logging
 import re
 import subprocess
+import time
 
 from bless import (
     BlessServer,
@@ -32,7 +33,7 @@ from protocol import (
     parse_config,
     parse_message,
 )
-from state import State, load_state, save_state
+from state import State, load_state, reset_is_due, save_state
 
 # UUIDs from docs/Protocol.md
 SERVICE_UUID = "101ef69f-fe23-4d35-8a19-caa905720000"
@@ -124,7 +125,10 @@ def on_write(characteristic: BlessGATTCharacteristic, value: bytearray) -> None:
     if isinstance(parsed, Clock):
         _commit(name, state.with_clock(parsed))
     elif isinstance(parsed, Config):
-        _commit(name, state.with_config(parsed))
+        new = state.with_config(parsed)
+        if new.last_reset is None:  # first config starts the reset cycle now
+            new = new.with_reset()
+        _commit(name, new)
 
     characteristic.value = value
     print(f"Write {name}: {parsed}", flush=True)
@@ -173,6 +177,30 @@ def _finished(task: asyncio.Task) -> None:
         logger.warning(f"Bridge call returned {task.result()!r}")
 
 
+def _maybe_reset(now: float | None = None) -> None:
+    """Fire `clear_done` when a reset cycle is due, then persist the anchor.
+
+    Called once a second from the main loop; `reset_hours` is coarse (1-168),
+    so a per-second check is cheap enough. The new anchor is saved *before*
+    `clear_done` runs, so a reboot resumes the cycle instead of repeating it.
+    If the save fails we skip this tick and retry on the next, rather than
+    clearing without a saved anchor.
+    """
+    global state
+    now = time.time() if now is None else now
+    if not reset_is_due(state, now):
+        return
+    anchored = state.with_reset(now)
+    try:
+        save_state(anchored)
+    except OSError as e:
+        logger.error(f"Couldn't persist reset time, will retry: {e!r}")
+        return
+    state = anchored
+    logger.info(f"Reset cycle ({state.config.reset_hours}h): clear_done")
+    _run(bridge.clear_done())
+
+
 def notify_press(server: BlessServer, count: int) -> None:
     """Set `press` to the new count and notify subscribed phones.
 
@@ -199,6 +227,13 @@ async def main(use_real_bridge: bool) -> None:
     state = load_state()
     if state.config is not None:
         logger.info(f"Loaded state.json: {state.config}")
+        if state.last_reset is None:  # configured before step 8 added the anchor
+            try:
+                anchored = state.with_reset()
+                save_state(anchored)
+                state = anchored
+            except OSError as e:
+                logger.error(f"Couldn't anchor reset cycle: {e!r}")
         _run(bridge.rest(state.config.rest1, state.config.rest2))
     else:
         # Protocol.md "Before the first rest": the sketch ignores presses until
@@ -256,6 +291,7 @@ async def main(use_real_bridge: bool) -> None:
     try:
         while True:
             await asyncio.sleep(1)
+            _maybe_reset()
     finally:
         # Runs on Ctrl+C too, so BlueZ is left clean.
         if pairing is not None:
