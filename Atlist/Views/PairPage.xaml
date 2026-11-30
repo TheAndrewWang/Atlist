@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:Atlist.ViewModels"
+             x:Class="Atlist.Views.PairPage"
+             x:DataType="vm:PairViewModel"
+             Title="Add a device">
+
+    <ScrollView>
+        <VerticalStackLayout Padding="16,16,16,24" Spacing="16">
+
+            <!-- Heading and instructions (Design.pdf page 1; 6 digits per Protocol.md) -->
+            <Label Text="Connect your checklist devices"
+                   FontSize="28" FontFamily="OpenSansSemibold"
+                   TextColor="{StaticResource Ink}" />
+            <Label FontSize="15" TextColor="{StaticResource Gray600}"
+                   Text="Plug each device in and hold its button for 3 seconds. Its screen will show PAIR MODE and a 6-digit code. Tap Pair, then type that code when your phone asks for it." />
+
+            <!-- Scan status: spinner + "Scanning nearby…" / "3 found" | Cancel or Scan again -->
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                <ActivityIndicator IsRunning="{Binding IsScanning}"
+                                   IsVisible="{Binding IsScanning}"
+                                   Color="{StaticResource Primary}"
+                                   HeightRequest="22" WidthRequest="22"
+                                   VerticalOptions="Center" />
+                <Label Grid.Column="1" Text="{Binding ScanStatus}"
+                       FontSize="15" FontFamily="OpenSansSemibold"
+                       TextColor="{StaticResource Ink}"
+                       VerticalOptions="Center" />
+
+                <!-- Cancel while scanning... -->
+                <Button Grid.Column="2" Text="Cancel"
+                        IsVisible="{Binding IsScanning}"
+                        Command="{Binding CancelScanCommand}"
+                        FontFamily="OpenSansSemibold" CornerRadius="12" Padding="16,6"
+                        BackgroundColor="Transparent"
+                        TextColor="{StaticResource Primary}"
+                        BorderColor="{StaticResource Primary}" BorderWidth="2" />
+
+                <!-- ...Scan again once it's stopped (hidden by default, the trigger shows it) -->
+                <Button Grid.Column="2" Text="Scan again"
+                        IsVisible="False"
+                        Command="{Binding ScanCommand}"
+                        FontFamily="OpenSansSemibold" CornerRadius="12" Padding="16,6">
+                    <Button.Triggers>
+                        <DataTrigger TargetType="Button" Binding="{Binding IsScanning}" Value="False">
+                            <Setter Property="IsVisible" Value="True" />
+                        </DataTrigger>
+                    </Button.Triggers>
+                </Button>
+            </Grid>
+
+            <Label Text="DEVICES IN PAIR MODE"
+                   FontSize="12" FontFamily="OpenSansSemibold" CharacterSpacing="1"
+                   TextColor="{StaticResource Gray600}" />
+
+            <!-- One card per PairCandidate. BindableLayout (not CollectionView) so the
+                 whole page scrolls as one. -->
+            <VerticalStackLayout BindableLayout.ItemsSource="{Binding Found}" Spacing="12">
+                <BindableLayout.ItemTemplate>
+                    <DataTemplate x:DataType="vm:PairCandidate">
+                        <Border BackgroundColor="{StaticResource CardBackground}"
+                                Stroke="{StaticResource CardBorder}" StrokeThickness="1"
+                                StrokeShape="RoundRectangle 16" Padding="16">
+                            <VerticalStackLayout Spacing="8">
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                    <Label Text="{Binding Device.Name}"
+                                           FontSize="17" FontFamily="OpenSansSemibold"
+                                           TextColor="{StaticResource Ink}"
+                                           VerticalOptions="Center" />
+
+                                    <!-- Pair / Pairing… / Try again. The command lives on the
+                                         page's view model, so reach up with RelativeSource. -->
+                                    <Button Grid.Column="1" Text="{Binding ButtonText}"
+                                            IsVisible="{Binding ShowButton}"
+                                            Command="{Binding Source={RelativeSource AncestorType={x:Type vm:PairViewModel}}, Path=PairCommand, x:DataType=vm:PairViewModel}"
+                                            CommandParameter="{Binding .}"
+                                            FontFamily="OpenSansSemibold" CornerRadius="12" Padding="18,6" />
+
+                                    <!-- Paired chip -->
+                                    <Border Grid.Column="1" IsVisible="{Binding IsPaired}"
+                                            BackgroundColor="{StaticResource ChipConnected}"
+                                            StrokeThickness="0" StrokeShape="RoundRectangle 12"
+                                            Padding="12,4" VerticalOptions="Center">
+                                        <Label Text="Paired" FontSize="13" FontFamily="OpenSansSemibold"
+                                               TextColor="{StaticResource Primary}" />
+                                    </Border>
+                                </Grid>
+
+                                <Label Text="{Binding Error}" IsVisible="{Binding IsFailed}"
+                                       FontSize="13" TextColor="{StaticResource Error}" />
+                                <!-- Paired: the device ignores presses until it has a task, so ask for one -->
+                                <VerticalStackLayout IsVisible="{Binding IsPaired}" Spacing="8">
+                                    <Label Text="Paired. Set up its task so it responds to presses."
+                                           FontSize="13" TextColor="{StaticResource Gray600}" />
+                                    <Button Text="Set up task"
+                                            Command="{Binding Source={RelativeSource AncestorType={x:Type vm:PairViewModel}}, Path=SetUpTaskCommand, x:DataType=vm:PairViewModel}"
+                                            CommandParameter="{Binding .}"
+                                            FontFamily="OpenSansSemibold" CornerRadius="12" />
+                                </VerticalStackLayout>
+                            </VerticalStackLayout>
+                        </Border>
+                    </DataTemplate>
+                </BindableLayout.ItemTemplate>
+            </VerticalStackLayout>
+
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentPage>

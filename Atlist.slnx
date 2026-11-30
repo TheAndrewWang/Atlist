@@ -1,3 +1,5 @@
 <Solution>
+  <Project Path="Atlist.Core/Atlist.Core.csproj" />
+  <Project Path="Atlist.Tests/Atlist.Tests.csproj" />
   <Project Path="Atlist/Atlist.csproj" />
 </Solution>

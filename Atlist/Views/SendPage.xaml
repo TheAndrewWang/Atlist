@@ -1,0 +1,163 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:Atlist.ViewModels"
+             xmlns:models="clr-namespace:Atlist.Models"
+             xmlns:controls="clr-namespace:Atlist.Controls"
+             x:Class="Atlist.Views.SendPage"
+             x:DataType="vm:SendViewModel"
+             Title="Send"
+             Shell.NavBarIsVisible="False">
+
+    <ContentPage.Resources>
+        <!-- Small grey all-caps section headings: SEND TO, LIVE SCREEN PREVIEW... -->
+        <Style x:Key="SectionLabel" TargetType="Label">
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontFamily" Value="OpenSansSemibold" />
+            <Setter Property="TextColor" Value="{StaticResource Gray600}" />
+            <Setter Property="CharacterSpacing" Value="1" />
+        </Style>
+        <!-- Outlined pill: the unselected look for chips and hold buttons -->
+        <Style x:Key="PillButton" TargetType="Button">
+            <Setter Property="FontFamily" Value="OpenSansSemibold" />
+            <Setter Property="BackgroundColor" Value="Transparent" />
+            <Setter Property="TextColor" Value="{StaticResource Primary}" />
+            <Setter Property="BorderColor" Value="{StaticResource Primary}" />
+            <Setter Property="BorderWidth" Value="2" />
+        </Style>
+    </ContentPage.Resources>
+
+    <ScrollView>
+        <VerticalStackLayout Padding="16,24" Spacing="12">
+
+            <!-- Header -->
+            <Grid ColumnDefinitions="*,Auto">
+                <Label Text="Send a message"
+                       FontSize="32" FontFamily="OpenSansSemibold"
+                       TextColor="{StaticResource Ink}" />
+                <!-- Opens Quick messages (7.2); tapping one there fills in the two lines -->
+                <Label Grid.Column="1" Text="Quick messages"
+                       TextDecorations="Underline" FontFamily="OpenSansSemibold"
+                       TextColor="{StaticResource Primary}"
+                       VerticalOptions="Center">
+                    <Label.GestureRecognizers>
+                        <TapGestureRecognizer Command="{Binding OpenQuickMessagesCommand}" />
+                    </Label.GestureRecognizers>
+                </Label>
+            </Grid>
+
+            <!-- SEND TO: one chip per device + All devices. FlexLayout wraps them onto new rows. -->
+            <Label Text="SEND TO" Style="{StaticResource SectionLabel}" />
+            <FlexLayout Wrap="Wrap" BindableLayout.ItemsSource="{Binding Targets}">
+                <BindableLayout.ItemTemplate>
+                    <DataTemplate x:DataType="vm:TargetChip">
+                        <Button Text="{Binding Name}"
+                                Style="{StaticResource PillButton}"
+                                CornerRadius="22" Margin="0,0,8,8"
+                                Command="{Binding SelectTargetCommand, Source={RelativeSource AncestorType={x:Type vm:SendViewModel}}, x:DataType=vm:SendViewModel}"
+                                CommandParameter="{Binding .}">
+                            <Button.Triggers>
+                                <DataTrigger TargetType="Button" Binding="{Binding IsSelected}" Value="True">
+                                    <Setter Property="BackgroundColor" Value="{StaticResource Primary}" />
+                                    <Setter Property="TextColor" Value="White" />
+                                </DataTrigger>
+                            </Button.Triggers>
+                        </Button>
+                    </DataTemplate>
+                </BindableLayout.ItemTemplate>
+            </FlexLayout>
+
+            <!-- Live preview: the reusable control, bound straight to the two lines -->
+            <Label Text="LIVE SCREEN PREVIEW" Style="{StaticResource SectionLabel}" />
+            <controls:LcdPreview Line1="{Binding Line1}" Line2="{Binding Line2}" />
+
+            <!-- Top line -->
+            <Grid ColumnDefinitions="*,Auto" Margin="0,8,0,0">
+                <Label Text="Top line" FontFamily="OpenSansSemibold" TextColor="{StaticResource Ink}" />
+                <Label Grid.Column="1" Text="{Binding Line1Counter}" TextColor="{StaticResource Gray600}" />
+            </Grid>
+            <Border BackgroundColor="{StaticResource CardBackground}"
+                    Stroke="{StaticResource CardBorder}" StrokeThickness="2"
+                    StrokeShape="RoundRectangle 10" Padding="10,0">
+                <Border.Triggers>
+                    <DataTrigger TargetType="Border" Binding="{Binding HasLine1Error}" Value="True">
+                        <Setter Property="Stroke" Value="{StaticResource Error}" />
+                    </DataTrigger>
+                </Border.Triggers>
+                <Entry Text="{Binding Line1}" MaxLength="16" Placeholder="Drink water"
+                       TextColor="{StaticResource Ink}" />
+            </Border>
+            <Label Text="{Binding Line1Error}" IsVisible="{Binding HasLine1Error}"
+                   TextColor="{StaticResource Error}" FontSize="13" />
+
+            <!-- Bottom line -->
+            <Grid ColumnDefinitions="*,Auto" Margin="0,8,0,0">
+                <Label Text="Bottom line" FontFamily="OpenSansSemibold" TextColor="{StaticResource Ink}" />
+                <Label Grid.Column="1" Text="{Binding Line2Counter}" TextColor="{StaticResource Gray600}" />
+            </Grid>
+            <Border BackgroundColor="{StaticResource CardBackground}"
+                    Stroke="{StaticResource CardBorder}" StrokeThickness="2"
+                    StrokeShape="RoundRectangle 10" Padding="10,0">
+                <Border.Triggers>
+                    <DataTrigger TargetType="Border" Binding="{Binding HasLine2Error}" Value="True">
+                        <Setter Property="Stroke" Value="{StaticResource Error}" />
+                    </DataTrigger>
+                </Border.Triggers>
+                <Entry Text="{Binding Line2}" MaxLength="16" Placeholder="Glass by sink"
+                       TextColor="{StaticResource Ink}" />
+            </Border>
+            <Label Text="{Binding Line2Error}" IsVisible="{Binding HasLine2Error}"
+                   TextColor="{StaticResource Error}" FontSize="13" />
+
+            <!-- KEEP ON SCREEN: three buttons, the one matching Hold is filled -->
+            <Label Text="KEEP ON SCREEN" Style="{StaticResource SectionLabel}" Margin="0,8,0,0" />
+            <Grid ColumnDefinitions="*,*,*" ColumnSpacing="8">
+                <Button Text="Until pressed" Style="{StaticResource PillButton}" CornerRadius="10" FontSize="13" Padding="4,10"
+                        Command="{Binding SelectHoldCommand}"
+                        CommandParameter="{x:Static models:HoldMode.UntilPressed}">
+                    <Button.Triggers>
+                        <DataTrigger TargetType="Button" Binding="{Binding Hold}" Value="{x:Static models:HoldMode.UntilPressed}">
+                            <Setter Property="BackgroundColor" Value="{StaticResource Primary}" />
+                            <Setter Property="TextColor" Value="White" />
+                        </DataTrigger>
+                    </Button.Triggers>
+                </Button>
+                <Button Grid.Column="1" Text="1 hour" Style="{StaticResource PillButton}" CornerRadius="10" FontSize="13" Padding="4,10"
+                        Command="{Binding SelectHoldCommand}"
+                        CommandParameter="{x:Static models:HoldMode.OneHour}">
+                    <Button.Triggers>
+                        <DataTrigger TargetType="Button" Binding="{Binding Hold}" Value="{x:Static models:HoldMode.OneHour}">
+                            <Setter Property="BackgroundColor" Value="{StaticResource Primary}" />
+                            <Setter Property="TextColor" Value="White" />
+                        </DataTrigger>
+                    </Button.Triggers>
+                </Button>
+                <Button Grid.Column="2" Text="Next reminder" Style="{StaticResource PillButton}" CornerRadius="10" FontSize="13" Padding="4,10"
+                        Command="{Binding SelectHoldCommand}"
+                        CommandParameter="{x:Static models:HoldMode.NextReminder}">
+                    <Button.Triggers>
+                        <DataTrigger TargetType="Button" Binding="{Binding Hold}" Value="{x:Static models:HoldMode.NextReminder}">
+                            <Setter Property="BackgroundColor" Value="{StaticResource Primary}" />
+                            <Setter Property="TextColor" Value="White" />
+                        </DataTrigger>
+                    </Button.Triggers>
+                </Button>
+            </Grid>
+
+            <!-- Beep -->
+            <HorizontalStackLayout Spacing="8">
+                <CheckBox IsChecked="{Binding Beep}" Color="{StaticResource Primary}" />
+                <Label Text="Gentle beep when it arrives" VerticalOptions="Center"
+                       TextColor="{StaticResource Ink}" />
+            </HorizontalStackLayout>
+
+            <!-- Send: disabled automatically when CanSend() is false -->
+            <Button Text="{Binding SendButtonText}" Command="{Binding SendCommand}"
+                    FontSize="18" FontFamily="OpenSansSemibold"
+                    CornerRadius="14" HeightRequest="56" />
+            <Label Text="{Binding StatusMessage}" HorizontalOptions="Center"
+                   TextColor="{StaticResource Primary}" />
+
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentPage>
