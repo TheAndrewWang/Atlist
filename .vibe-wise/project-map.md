@@ -14,6 +14,7 @@ Caregiver Android app that sends two-line messages to checklist devices (Arduino
 - Atlist.Tests (xUnit): ProtocolEncoderTests.cs, 25 tests
 - Services: Atlist/Services/IDeviceService.cs, FakeDeviceService.cs (in-memory), BleDeviceService.cs (Plugin.BLE; 6a implemented 2026-11-29 but not tested on hardware). Learner chose: stay connected while the app is open, catch up on reconnect, report restarts. DI: fake on the emulator, BLE on a phone.
 - ViewModels: Atlist/ViewModels/DevicesViewModel.cs (CommunityToolkit.Mvvm)
+- Pair: Atlist/Views/PairPage.xaml(.cs), ViewModels/PairViewModel.cs, PairCandidate.cs, Services/PairingFailedException.cs, implemented 2026-11-30 (6b). Learner chose: "+" opens it; instructions + spinner + Cancel; live list; failure + Try again; naming deferred to 7.3. Scanning tested on a phone; pairing not yet.
 - Views: Atlist/Views/DevicesPage.xaml (full); SendPage, SchedulePage, HistoryPage (placeholders)
 - Controls: Atlist/Controls/LcdPreview.xaml(.cs), implemented 2026-11-28. Learner chose a ContentView with only Line1/Line2. AI additions (approved): the out-of-range trigger stays on the page; x:Reference binding; "" defaults. Used in the DevicesPage cards.
 - Shell tabs: Atlist/AppShell.xaml; DI: Atlist/MauiProgram.cs
@@ -34,4 +35,4 @@ App window Created/Resumed -> permission -> StartAsync; Stopped -> StopAsync
 - Emulator: ~/Android/Sdk/emulator/emulator -avd pixel &, then add -t:Run to the build
 
 ## Unknowns
-- Real-phone test of 6a (M2); Pair screen (6b)
+- Real-phone test of 6a + 6b (M2); 6b not yet run on the emulator (none installed on this machine)

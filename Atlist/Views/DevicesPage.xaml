@@ -9,7 +9,7 @@
              Title="My devices"
              Shell.NavBarIsVisible="False">
 
-    <Grid RowDefinitions="Auto,Auto,Auto,*" Padding="16,24,16,0" RowSpacing="16">
+    <Grid RowDefinitions="Auto,Auto,*" Padding="16,24,16,0" RowSpacing="16">
 
         <!-- Header: big title on the left, "+" (pair a device) on the right -->
         <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
@@ -21,72 +21,15 @@
                        FontSize="15"
                        TextColor="{StaticResource Gray600}" />
             </VerticalStackLayout>
-            <Button Command="{Binding ScanDevicesCommand}" Grid.Column="1"
+            <Button Command="{Binding OpenPairCommand}" Grid.Column="1"
                     Text="+" FontSize="28"
                     WidthRequest="56" HeightRequest="56"
                     CornerRadius="14" Padding="0" />
         </Grid>
 
-        <!-- Nearby devices found by ScanCommand.
-             Hidden when not scanning AND the list is empty. -->
-        <Border Grid.Row="1"
-                BackgroundColor="{StaticResource CardBackground}"
-                Stroke="{StaticResource Primary}"
-                StrokeThickness="1"
-                StrokeShape="RoundRectangle 16"
-                Padding="16">
-            <Border.Triggers>
-                <MultiTrigger TargetType="Border">
-                    <MultiTrigger.Conditions>
-                        <BindingCondition Binding="{Binding IsScanning}" Value="False" />
-                        <BindingCondition Binding="{Binding NearbyDevices.Count}" Value="0" />
-                    </MultiTrigger.Conditions>
-                    <Setter Property="IsVisible" Value="False" />
-                </MultiTrigger>
-            </Border.Triggers>
-
-            <VerticalStackLayout Spacing="10">
-                <!-- Section title + spinner while scanning -->
-                <HorizontalStackLayout Spacing="10">
-                    <Label Text="Nearby devices"
-                           FontSize="16" FontFamily="OpenSansSemibold"
-                           TextColor="{StaticResource Ink}"
-                           VerticalOptions="Center" />
-                    <ActivityIndicator IsRunning="{Binding IsScanning}"
-                                       IsVisible="{Binding IsScanning}"
-                                       Color="{StaticResource Primary}"
-                                       HeightRequest="20" WidthRequest="20" />
-                </HorizontalStackLayout>
-
-                <!-- BindableLayout: a plain stack that repeats a template per item.
-                     Used instead of a second CollectionView, which would scroll
-                     inside the page and fight the device list for space. -->
-                <VerticalStackLayout BindableLayout.ItemsSource="{Binding NearbyDevices}" Spacing="8">
-                    <BindableLayout.ItemTemplate>
-                        <DataTemplate x:DataType="models:Device">
-                            <Grid ColumnDefinitions="*,Auto">
-                                <VerticalStackLayout VerticalOptions="Center">
-                                    <Label Text="{Binding Name}" FontSize="15"
-                                           TextColor="{StaticResource Ink}" />
-                                    <Label Text="{Binding Id}" FontSize="12"
-                                           TextColor="{StaticResource Gray600}" />
-                                </VerticalStackLayout>
-                                <!-- BindingContext here is a Device, so reach up to the
-                                     ViewModel for the command and pass this Device along. -->
-                                <Button Grid.Column="1" Text="Pair"
-                                        Command="{Binding Source={RelativeSource AncestorType={x:Type vm:DevicesViewModel}}, Path=PairDeviceCommand, x:DataType=vm:DevicesViewModel}"
-                                        CommandParameter="{Binding .}"
-                                        CornerRadius="10" Padding="16,6" />
-                            </Grid>
-                        </DataTemplate>
-                    </BindableLayout.ItemTemplate>
-                </VerticalStackLayout>
-            </VerticalStackLayout>
-        </Border>
-
         <!-- Recent activity: presses (live or caught up after reconnecting) and restarts.
              Hidden until something happens. -->
-        <Border Grid.Row="2"
+        <Border Grid.Row="1"
                 BackgroundColor="{StaticResource CardBackground}"
                 Stroke="{StaticResource CardBorder}" StrokeThickness="1"
                 StrokeShape="RoundRectangle 16" Padding="16,12">
@@ -109,7 +52,7 @@
         </Border>
 
         <!-- One card per Device in DevicesViewModel.Devices -->
-        <CollectionView Grid.Row="3" ItemsSource="{Binding Devices}">
+        <CollectionView Grid.Row="2" ItemsSource="{Binding Devices}">
             <CollectionView.ItemsLayout>
                 <LinearItemsLayout Orientation="Vertical" ItemSpacing="16" />
             </CollectionView.ItemsLayout>

@@ -32,6 +32,9 @@ namespace Atlist
             builder.Services.AddSingleton<DevicesPage>();
             builder.Services.AddTransient<SendViewModel>();
             builder.Services.AddTransient<SendPage>();
+            // Transient: each visit to the Pair screen starts fresh.
+            builder.Services.AddTransient<PairViewModel>();
+            builder.Services.AddTransient<PairPage>();
 
             return builder.Build();
         }

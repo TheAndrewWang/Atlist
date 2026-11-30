@@ -112,6 +112,18 @@ Do these one at a time, in this order:
 
 Newest entry first. At the end of each session, write what you finished, what's half-done, and the next action.
 
+- **2026-11-30:**
+  - Step 6b code done (uncommitted). It builds with 0 warnings and the 25 tests pass. **Tested on Andrew's Pixel 10, with no board nearby:** "+" opens the Pair screen; the instructions, spinner and Cancel show; the scan runs the full 30 s, then shows "No devices found" and Scan again; Scan again and Cancel work; going back stops the scan. Not tested yet: a device appearing in the list, pairing, and failure / Try again. Those need a board in pair mode (the phone uses the real service, not the fake). This Linux machine has no emulator installed, so the fake's "Buy Food" failure hasn't been seen either.
+    - Fixed during testing: Plugin.BLE stops every scan after its own `ScanTimeout` (10 s by default). It's now 5 minutes, so the Pair screen's 30 s token decides. Andrew saw a scan end right away once; it didn't happen again after this.
+    - Added for debugging: `BleDeviceService` sends Plugin.BLE's trace (very chatty, one line per advertisement) and a `[BLE] scan starting/ended` line to logcat. A failed scan still shows as "No devices found" on screen. What the caregiver should see then (e.g. Bluetooth off) is an open decision for Andrew.
+    - Andrew's decisions: "+" on Devices opens the Pair screen. While scanning, it shows the instructions, a spinner and Cancel. Devices appear as soon as they're found. Pair adds the device to the Devices list. A failure shows with Try again. Naming waits for Device settings (7.3), because naming sends `config`.
+    - Approved additions: 30 s scan, then "Scan again"; leaving the page cancels the scan; each row goes Pair → Pairing… → Paired, or shows a red error with Try again; one pairing at a time; the instructions say a 6-digit code.
+    - New: `Views/PairPage.xaml(.cs)` (Shell route `pair`, registered in `AppShell.xaml.cs`), `ViewModels/PairViewModel.cs`, `ViewModels/PairCandidate.cs` (row state), `Services/PairingFailedException.cs`. Pair page and view model are transient in DI.
+    - `BleDeviceService`: `ScanAsync` remembers each found `IDevice`. `PairAsync` calls `IAdapter.BondAsync`, waits for `DeviceBondStateChanged` (Bonded, or NotBonded = failed) with a 2-minute limit, then adds the link and starts `KeepConnectedAsync`. Not tested on hardware.
+    - `FakeDeviceService.PairAsync`: waits 2 s, and "Buy Food" (`Checklist-8B9E`) always fails, to test the failure path.
+    - The temporary scan/pair harness is removed from the Devices page and `DevicesViewModel`.
+  - **Next:** commit. Then, with Kevin and Ethan and a board: hold the button for pair mode, check that `Checklist-XXXX` appears in the list, pair it (type the passkey from the LCD), try a wrong passkey to see the failure and Try again, then check that it appears on Devices and connects. Then the rest of the 2026-11-29 test list (send, presses, out of range, restart). If pairing is flaky, try stopping the scan before `BondAsync`.
+
 - **2026-11-29:**
   - Step 6a code done; it **builds and runs on the emulator** (fake service), but it **has not been tested on a real phone yet**.
     - Andrew's decisions: stay connected to paired devices that are nearby, only while the app is open (no background); on every reconnect, catch up on missed presses; if the press count goes down, show that the device restarted and the earlier count is lost. Wi-Fi could later be another `IDeviceService`.

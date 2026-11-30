@@ -25,6 +25,7 @@ public sealed class BleDeviceService : IDeviceService
 
     private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(15);
     private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan PairModeLength = TimeSpan.FromMinutes(2); // Protocol.md, Pairing
 
     // Everything the service knows about one paired device.
     private sealed class Link
@@ -38,8 +39,10 @@ public sealed class BleDeviceService : IDeviceService
         public int? LastCount;                  // last press count seen; null = none yet since launch
     }
 
+    private readonly IBluetoothLE _ble = CrossBluetoothLE.Current;
     private readonly IAdapter _adapter = CrossBluetoothLE.Current.Adapter;
     private readonly Dictionary<string, Link> _links = new(); // key: Device.Id ("Checklist-3F2A")
+    private readonly Dictionary<string, IDevice> _found = new(); // seen by ScanAsync, not paired yet
     private CancellationTokenSource? _running;
 
     public event Action<string, int, bool>? Pressed;
@@ -48,6 +51,14 @@ public sealed class BleDeviceService : IDeviceService
 
     public BleDeviceService()
     {
+        // Plugin.BLE's own log lines (scan started, failed, timed out...) go to logcat, tagged [Plugin.BLE].
+        Plugin.BLE.Abstractions.Trace.TraceImplementation = (format, args) =>
+            Debug.WriteLine("[Plugin.BLE] " + (args.Length == 0 ? format : string.Format(format, args)));
+
+        // Plugin.BLE stops every scan after ScanTimeout (10 s by default). Make it longer than any caller's
+        // token, so the caller's cancellation (the Pair screen's 30 s) decides when a scan ends.
+        _adapter.ScanTimeout = (int)TimeSpan.FromMinutes(5).TotalMilliseconds;
+
         // Both mean "the connection is gone": Lost = unexpected (out of range), Disconnected = we asked.
         _adapter.DeviceConnectionLost += (_, e) => OnDisconnected(e.Device);
         _adapter.DeviceDisconnected += (_, e) => OnDisconnected(e.Device);
@@ -74,24 +85,30 @@ public sealed class BleDeviceService : IDeviceService
             if (name is null || !name.StartsWith(NamePrefix))
                 continue;
 
-            Link link;
-            lock (_links)
-            {
-                if (!_links.TryGetValue(name, out link!))
-                {
-                    // Until step 7.1 saves the caregiver's names, show the advertised name.
-                    var device = new Device { Id = name, Name = name, Status = DeviceStatus.OutOfRange };
-                    link = new Link { Device = device, Ble = ble };
-                    _links[name] = link;
-                }
-                link.Ble = ble;
-            }
-            StatusChanged?.Invoke(link.Device);
-
-            // One background loop per device. Not awaited: they run side by side until StopAsync.
-            _ = KeepConnectedAsync(link, _running.Token);
+            AddLink(name, ble, _running.Token);
         }
         return Task.CompletedTask;
+    }
+
+    // Remember a paired device and start keeping it connected.
+    private void AddLink(string name, IDevice ble, CancellationToken ct)
+    {
+        Link link;
+        lock (_links)
+        {
+            if (!_links.TryGetValue(name, out link!))
+            {
+                // Until step 7.1 saves the caregiver's names, show the advertised name.
+                var device = new Device { Id = name, Name = name, Status = DeviceStatus.OutOfRange };
+                link = new Link { Device = device, Ble = ble };
+                _links[name] = link;
+            }
+            link.Ble = ble;
+        }
+        StatusChanged?.Invoke(link.Device);
+
+        // One background loop per device. Not awaited: they run side by side until StopAsync.
+        _ = KeepConnectedAsync(link, ct);
     }
 
     public async Task StopAsync()
@@ -273,6 +290,8 @@ public sealed class BleDeviceService : IDeviceService
             lock (_links)
                 if (_links.ContainsKey(name))
                     return; // already paired
+            lock (_found)
+                _found[name] = e.Device; // PairAsync needs Plugin.BLE's handle
             if (seen.Add(name))
                 found.Writer.TryWrite(new Device { Id = name, Name = name, Status = DeviceStatus.Connected });
         }
@@ -280,8 +299,14 @@ public sealed class BleDeviceService : IDeviceService
         _adapter.DeviceDiscovered += OnDiscovered;
         try
         {
+            Debug.WriteLine($"[BLE] scan starting (state {_ble.State}, already scanning {_adapter.IsScanning})");
             Task scan = _adapter.StartScanningForDevicesAsync(cancellationToken: ct);
-            _ = scan.ContinueWith(_ => found.Writer.TryComplete(), TaskScheduler.Default);
+            _ = scan.ContinueWith(t =>
+            {
+                // Log how the scan ended: a failure would otherwise look the same as "found nothing".
+                Debug.WriteLine($"[BLE] scan ended: {t.Status} {t.Exception?.GetBaseException().Message}");
+                found.Writer.TryComplete();
+            }, TaskScheduler.Default);
 
             await foreach (var device in found.Reader.ReadAllAsync(ct))
                 yield return device;
@@ -294,8 +319,58 @@ public sealed class BleDeviceService : IDeviceService
         }
     }
 
-    public Task PairAsync(Device device) =>
-        throw new NotSupportedException("Pair in Android's Bluetooth settings for now. The Pair screen comes in step 6b.");
+    // ---------- pairing ----------
+
+    public async Task PairAsync(Device device)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        IDevice? ble;
+        lock (_found)
+            _found.TryGetValue(device.Id, out ble);
+        if (ble is null)
+            throw new InvalidOperationException($"{device.Id} wasn't found by ScanAsync"); // caller bug
+
+        if (ble.BondState != DeviceBondState.Bonded)
+        {
+            // BondAsync only starts pairing. Android then shows its passkey dialog, and the
+            // result arrives later through DeviceBondStateChanged.
+            var result = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            void OnBondChanged(object? sender, DeviceBondStateChangedEventArgs e)
+            {
+                if (e.Device?.Id != ble.Id)
+                    return; // another device
+                if (e.State == DeviceBondState.Bonded)
+                    result.TrySetResult(true);
+                else if (e.State == DeviceBondState.NotBonded)
+                    result.TrySetResult(false); // wrong passkey, or the caregiver cancelled
+            }
+
+            _adapter.DeviceBondStateChanged += OnBondChanged; // subscribe first, so we can't miss it
+            try
+            {
+                await _adapter.BondAsync(ble);
+                bool paired;
+                try { paired = await result.Task.WaitAsync(PairModeLength); }
+                catch (TimeoutException)
+                {
+                    throw new PairingFailedException("Pair mode ended. Hold the device's button for 3 seconds and try again.");
+                }
+                if (!paired)
+                    throw new PairingFailedException("Pairing failed. Check the code on the device's screen and try again.");
+            }
+            finally
+            {
+                _adapter.DeviceBondStateChanged -= OnBondChanged;
+            }
+        }
+
+        lock (_found)
+            _found.Remove(device.Id);
+        // Keep it connected like the others. If the app is in the background, StartAsync picks it
+        // up on resume because it's paired with Android now.
+        if (_running is not null)
+            AddLink(device.Id, ble, _running.Token);
+    }
 
     private static byte[] Ascii(string s) => Encoding.ASCII.GetBytes(s);
 }

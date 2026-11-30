@@ -121,12 +121,19 @@ public class FakeDeviceService : IDeviceService
         }
     }
 
-    public Task PairAsync(Device device)
+    // Pretends to wait for the caregiver to type the passkey. "Buy Food" (8B9E) always fails,
+    // so the Pair screen's failure and Try again can be tested on the emulator.
+    public async Task PairAsync(Device device)
     {
+        ArgumentNullException.ThrowIfNull(device);
+        await Task.Delay(2000);
+        if (device.Id == "Checklist-8B9E")
+        {
+            throw new PairingFailedException("Pairing failed. Check the code on the device's screen and try again.");
+        }
         if (!_devices.Any(d => d.Id == device.Id))
         {
             _devices.Add(device);
         }
-        return Task.CompletedTask;
     }
 }

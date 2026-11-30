@@ -20,6 +20,9 @@ public interface IDeviceService {
     // Disconnect everything (app went to the background).
     Task StopAsync();
 
+    // Devices in pair mode that aren't paired yet, as soon as each is found.
     IAsyncEnumerable<Device> ScanAsync(CancellationToken ct);
+    // Pair a device that ScanAsync found, then keep it connected like the others.
+    // Throws PairingFailedException if pairing doesn't finish (wrong passkey, cancelled, pair mode ended).
     Task PairAsync(Device device);
 }

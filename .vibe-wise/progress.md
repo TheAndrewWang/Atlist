@@ -25,3 +25,10 @@
 - Learner reasoning: first said connect only to send (the caregiver is often out of range). Revised to: stay connected while nearby so presses arrive, and catch up on reconnect. Scoped it to app-open only. Wants the UI to say when a device restarted and its count was lost. Noted Wi-Fi as a possible later transport.
 - Learner confused Kevin's Python BLE server with the app's BleDeviceService client; clarified with the track diagram.
 - Implemented 2026-11-29 (6a): BleDeviceService per the learner's design. Approved AI additions: fake on the emulator; pair via Android settings until 6b; Checklist-XXXX names; first count is a baseline; disconnect when backgrounded. Not yet tested on hardware.
+
+## Pair screen design (step 6b)
+- Learner decided (2026-11-30): "+" on Devices opens a Pair screen; while scanning it shows the instructions, a loading animation and a Cancel button that cancels the token; devices appear as soon as found; tapping Pair pairs and adds the device to the Devices list; a failed pairing is shown with a way to try again.
+- First version had a blank screen until the scan ended and no failure path; revised after the Design.pdf instructions and failure cases (wrong passkey, cancelled dialog, 2-min pair mode) were pointed out.
+- Naming: learner delegated ("wherever you think is best"); AI recommended deferring to Device settings (7.3) because naming sends config, which needs the other settings, and nothing is saved until 7.1.
+- Approved AI additions: 30 s scan + "Scan again"; leaving the page cancels the scan; per-row Pair / Pairing… / Paired / failed + Try again; one pairing at a time; instructions say 6-digit code. Fake service: ~2 s pair, one fake device always fails.
+- Status: implemented 2026-11-30. Scan/Cancel/Scan again/leave-page tested on the learner's phone without a board; pairing untested. Open decision for the learner: what the screen shows when a scan fails.
