@@ -44,6 +44,29 @@ public static class ProtocolEncoder
         return Join(d.Name, d.RestLine1, d.RestLine2, Number(d.ResetHours), Bit(d.HighPriority));
     }
 
+    // schedule (PROPOSED, docs/proposals/schedule-protocol.md, not agreed yet):
+    // "clear", then one "add|time|days|line1|line2|beep|hold" per reminder.
+    public const string ScheduleClear = "clear";
+
+    // e.g. "add|08:00|1111111|TAKE MEDS|With breakfast|1|0"
+    public static string EncodeReminder(Reminder r)
+    {
+        ArgumentNullException.ThrowIfNull(r);
+        if (r.Hour is < 0 or > 23 || r.Minute is < 0 or > 59)
+            throw new ArgumentOutOfRangeException(nameof(r), $"{r.Hour}:{r.Minute}", "Time must be 00:00-23:59.");
+        if (r.Days is < 1 or > Reminder.EveryDay)
+            throw new ArgumentOutOfRangeException(nameof(r), r.Days, "Pick at least one day.");
+        RequireText(r.Line1, nameof(r.Line1));
+        RequireText(r.Line2, nameof(r.Line2));
+        if (!Enum.IsDefined(r.Hold))
+            throw new ArgumentOutOfRangeException(nameof(r), r.Hold, "Hold must be 0, 1 or 2.");
+
+        string time = $"{r.Hour.ToString("00", CultureInfo.InvariantCulture)}:{r.Minute.ToString("00", CultureInfo.InvariantCulture)}";
+        // Monday first: bit 0 is the first character.
+        string days = new(Enumerable.Range(0, 7).Select(i => (r.Days & (1 << i)) != 0 ? '1' : '0').ToArray());
+        return Join("add", time, days, r.Line1, r.Line2, Bit(r.Beep), Number((int)r.Hold));
+    }
+
     // press: count   e.g. "7" -> 7
     public static int ParsePress(string payload)
     {

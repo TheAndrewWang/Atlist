@@ -140,6 +140,18 @@ public class FakeDeviceService : IDeviceService
         return Task.FromResult(mine.Status == DeviceStatus.Connected ? DeliveryStatus.Delivered : DeliveryStatus.Waiting);
     }
 
+    public Task<DeliveryStatus> SyncScheduleAsync(Device device, IReadOnlyList<Reminder> reminders) =>
+        Task.FromResult(device.Status == DeviceStatus.Connected ? DeliveryStatus.Delivered : DeliveryStatus.Waiting);
+
+    public Task<DeliveryStatus> SyncClockAsync(Device device) =>
+        Task.FromResult(device.Status == DeviceStatus.Connected ? DeliveryStatus.Delivered : DeliveryStatus.Waiting);
+
+    public Task ForgetAsync(Device device)
+    {
+        _devices.RemoveAll(d => d.Id == device.Id);
+        return Task.CompletedTask;
+    }
+
     // Pretends to wait for the caregiver to type the passkey. "Buy Food" (8B9E) always fails,
     // so the Pair screen's failure and Try again can be tested on the emulator.
     public async Task PairAsync(Device device)

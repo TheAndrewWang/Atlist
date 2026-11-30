@@ -8,6 +8,7 @@ public static class ProtocolRules
     public const char Separator = '|';
     public const int MinResetHours = 1;
     public const int MaxResetHours = 168;
+    public const int MaxReminders = 20; // per device (schedule proposal, not agreed yet)
 
     // Returns "" when the text is allowed, otherwise a reason a caregiver can read.
     public static string CheckText(string text)

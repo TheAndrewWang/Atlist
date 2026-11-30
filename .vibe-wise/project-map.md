@@ -37,3 +37,10 @@ App window Created/Resumed -> permission -> StartAsync; Stopped -> StopAsync
 
 ## Unknowns
 - Real-phone test of 6a + 6b (M2); 6b not yet run on the emulator (none installed on this machine)
+
+## Added 2026-11-30 (Claude's design, at the learner's request for speed)
+- HistoryService (singleton; offline queue drains on reconnect; Preferences "history"), HistoryViewModel/HistoryPage.
+- QuickMessageStore (Preferences "quickMessages"), QuickMessagesViewModel/Page (route quick).
+- Device settings: Test screen, Sync clock, Forget (IDeviceService.SyncClockAsync/ForgetAsync; "forgottenDevices" list).
+- Devices card Send message -> //send?target=. None of this has run on a device yet.
+- Schedule (7.5, Claude's design at learner's request): ScheduleService, ScheduleViewModel/Page, ReminderEditViewModel/Page (route reminder); BLE schedule characteristic per docs/proposals/schedule-protocol.md, NOT agreed by the team yet.

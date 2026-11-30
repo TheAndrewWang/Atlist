@@ -121,7 +121,7 @@
                                 </controls:LcdPreview.Triggers>
                             </controls:LcdPreview>
 
-                            <!-- Row 3 (connected only): buttons. Settings is wired (7.1); Send message isn't yet. -->
+                            <!-- Row 3 (connected only): Send message and Settings -->
                             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
                                 <Grid.Triggers>
                                     <DataTrigger TargetType="Grid"
@@ -130,7 +130,9 @@
                                         <Setter Property="IsVisible" Value="False" />
                                     </DataTrigger>
                                 </Grid.Triggers>
-                                <Button Text="Send message" FontFamily="OpenSansSemibold" CornerRadius="12" />
+                                <Button Text="Send message" FontFamily="OpenSansSemibold" CornerRadius="12"
+                                        Command="{Binding Source={RelativeSource AncestorType={x:Type vm:DevicesViewModel}}, Path=OpenSendCommand, x:DataType=vm:DevicesViewModel}"
+                                        CommandParameter="{Binding .}" />
                                 <Button Grid.Column="1" Text="Settings" FontFamily="OpenSansSemibold"
                                         Command="{Binding Source={RelativeSource AncestorType={x:Type vm:DevicesViewModel}}, Path=OpenSettingsCommand, x:DataType=vm:DevicesViewModel}"
                                         CommandParameter="{Binding .}"

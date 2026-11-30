@@ -26,6 +26,17 @@ public interface IDeviceService {
     // Throws if the settings break Protocol.md's rules (a bug: the settings screen checks them first).
     Task<DeliveryStatus> UpdateDeviceAsync(Device device);
 
+    // Sync clock: send the phone's time now. Delivered, Waiting (out of range) or Failed.
+    Task<DeliveryStatus> SyncClockAsync(Device device);
+
+    // Forget this device: stop connecting to it and delete what the app saved about it.
+    // (Android's pairing stays until it's removed in Bluetooth settings; the app ignores it.)
+    Task ForgetAsync(Device device);
+
+    // Replace the device's whole schedule (PROPOSED protocol, docs/proposals/schedule-protocol.md).
+    // Delivered; Waiting = out of range; Failed = write failed or the device doesn't support it yet.
+    Task<DeliveryStatus> SyncScheduleAsync(Device device, IReadOnlyList<Reminder> reminders);
+
     // Devices in pair mode that aren't paired yet, as soon as each is found.
     IAsyncEnumerable<Device> ScanAsync(CancellationToken ct);
     // Pair a device that ScanAsync found, then keep it connected like the others.

@@ -142,4 +142,50 @@ public class ProtocolEncoderTests
     {
         Assert.Throws<FormatException>(() => ProtocolEncoder.ParsePress(payload));
     }
+
+    // ---------- schedule (proposal, docs/proposals/schedule-protocol.md) ----------
+
+    [Fact]
+    public void EncodeReminder_MatchesProposalExample()
+    {
+        var r = new Reminder { Hour = 8, Minute = 0, Days = Reminder.EveryDay, Line1 = "TAKE MEDS", Line2 = "With breakfast", Beep = true, Hold = HoldMode.UntilPressed };
+
+        Assert.Equal("add|08:00|1111111|TAKE MEDS|With breakfast|1|0", ProtocolEncoder.EncodeReminder(r));
+    }
+
+    [Fact]
+    public void EncodeReminder_WritesWeekdaysMondayFirstAndPadsTime()
+    {
+        var r = new Reminder { Hour = 20, Minute = 5, Days = Reminder.Weekdays, Line1 = "A", Line2 = "", Beep = false, Hold = HoldMode.NextReminder };
+
+        Assert.Equal("add|20:05|1111100|A||0|2", ProtocolEncoder.EncodeReminder(r));
+    }
+
+    [Fact]
+    public void EncodeReminder_WeekendsAreTheLastTwoCharacters()
+    {
+        var r = new Reminder { Days = Reminder.Weekends, Line1 = "x" };
+
+        Assert.Contains("|0000011|", ProtocolEncoder.EncodeReminder(r));
+    }
+
+    [Theory]
+    [InlineData(24, 0, Reminder.EveryDay)]   // hour out of range
+    [InlineData(8, 60, Reminder.EveryDay)]   // minute out of range
+    [InlineData(8, 0, 0)]                    // no days
+    [InlineData(8, 0, 128)]                  // more than 7 days
+    public void EncodeReminder_RejectsBadTimeOrDays(int hour, int minute, int days)
+    {
+        var r = new Reminder { Hour = hour, Minute = minute, Days = days, Line1 = "x" };
+
+        Assert.ThrowsAny<ArgumentException>(() => ProtocolEncoder.EncodeReminder(r));
+    }
+
+    [Fact]
+    public void EncodeReminder_RejectsSeparatorInText()
+    {
+        var r = new Reminder { Line1 = "a|b" };
+
+        Assert.Throws<ArgumentException>(() => ProtocolEncoder.EncodeReminder(r));
+    }
 }

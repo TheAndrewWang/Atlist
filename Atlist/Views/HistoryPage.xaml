@@ -1,6 +1,113 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:Atlist.ViewModels"
              x:Class="Atlist.Views.HistoryPage"
-             Title="Device History">
+             x:DataType="vm:HistoryViewModel"
+             Title="History"
+             Shell.NavBarIsVisible="False">
+
+    <ContentPage.Resources>
+        <Style x:Key="FilterButton" TargetType="Button">
+            <Setter Property="FontFamily" Value="OpenSansSemibold" />
+            <Setter Property="CornerRadius" Value="20" />
+            <Setter Property="Padding" Value="16,6" />
+            <Setter Property="BackgroundColor" Value="Transparent" />
+            <Setter Property="TextColor" Value="{StaticResource Primary}" />
+            <Setter Property="BorderColor" Value="{StaticResource Primary}" />
+            <Setter Property="BorderWidth" Value="2" />
+        </Style>
+    </ContentPage.Resources>
+
+    <Grid RowDefinitions="Auto,Auto,*" Padding="16,24,16,0" RowSpacing="12">
+
+        <Label Text="Message history" FontSize="32" FontFamily="OpenSansSemibold"
+               TextColor="{StaticResource Ink}" />
+
+        <!-- All / Delivered / Waiting. The selected one is filled. -->
+        <HorizontalStackLayout Grid.Row="1" Spacing="8">
+            <Button Text="All" Style="{StaticResource FilterButton}"
+                    Command="{Binding SelectFilterCommand}" CommandParameter="{x:Static vm:HistoryFilter.All}">
+                <Button.Triggers>
+                    <DataTrigger TargetType="Button" Binding="{Binding Filter}" Value="{x:Static vm:HistoryFilter.All}">
+                        <Setter Property="BackgroundColor" Value="{StaticResource Primary}" />
+                        <Setter Property="TextColor" Value="White" />
+                    </DataTrigger>
+                </Button.Triggers>
+            </Button>
+            <Button Text="Delivered" Style="{StaticResource FilterButton}"
+                    Command="{Binding SelectFilterCommand}" CommandParameter="{x:Static vm:HistoryFilter.Delivered}">
+                <Button.Triggers>
+                    <DataTrigger TargetType="Button" Binding="{Binding Filter}" Value="{x:Static vm:HistoryFilter.Delivered}">
+                        <Setter Property="BackgroundColor" Value="{StaticResource Primary}" />
+                        <Setter Property="TextColor" Value="White" />
+                    </DataTrigger>
+                </Button.Triggers>
+            </Button>
+            <Button Text="Waiting" Style="{StaticResource FilterButton}"
+                    Command="{Binding SelectFilterCommand}" CommandParameter="{x:Static vm:HistoryFilter.Waiting}">
+                <Button.Triggers>
+                    <DataTrigger TargetType="Button" Binding="{Binding Filter}" Value="{x:Static vm:HistoryFilter.Waiting}">
+                        <Setter Property="BackgroundColor" Value="{StaticResource Primary}" />
+                        <Setter Property="TextColor" Value="White" />
+                    </DataTrigger>
+                </Button.Triggers>
+            </Button>
+        </HorizontalStackLayout>
+
+        <Label Grid.Row="2" Text="No messages here yet." IsVisible="{Binding IsEmpty}"
+               FontSize="15" TextColor="{StaticResource Gray600}" />
+
+        <CollectionView Grid.Row="2" ItemsSource="{Binding Days}" IsGrouped="True">
+            <CollectionView.GroupHeaderTemplate>
+                <DataTemplate x:DataType="vm:HistoryDay">
+                    <Label Text="{Binding Name}" Margin="0,12,0,6"
+                           FontSize="13" FontFamily="OpenSansSemibold" CharacterSpacing="1"
+                           TextColor="{StaticResource Gray600}" />
+                </DataTemplate>
+            </CollectionView.GroupHeaderTemplate>
+
+            <CollectionView.ItemTemplate>
+                <DataTemplate x:DataType="vm:HistoryRow">
+                    <Border Margin="0,0,0,10"
+                            BackgroundColor="{StaticResource CardBackground}"
+                            Stroke="{StaticResource CardBorder}" StrokeThickness="1"
+                            StrokeShape="RoundRectangle 14" Padding="16,12">
+                        <VerticalStackLayout Spacing="4">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                <Label Text="{Binding Lines}" FontSize="15" FontFamily="OpenSansSemibold"
+                                       TextColor="{StaticResource Ink}" />
+                                <Label Grid.Column="1" Text="{Binding Time}" FontSize="13"
+                                       TextColor="{StaticResource Gray600}" />
+                            </Grid>
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                <Label Text="{Binding To}" FontSize="13" TextColor="{StaticResource Gray600}" />
+                                <!-- Status: teal when delivered, orange-brown otherwise -->
+                                <Label Grid.Column="1" Text="{Binding StatusText}" FontSize="13"
+                                       FontFamily="OpenSansSemibold" TextColor="#9A5B22">
+                                    <Label.Triggers>
+                                        <DataTrigger TargetType="Label" Binding="{Binding IsDelivered}" Value="True">
+                                            <Setter Property="TextColor" Value="{StaticResource Primary}" />
+                                        </DataTrigger>
+                                    </Label.Triggers>
+                                </Label>
+                            </Grid>
+
+                            <!-- Waiting or failed: Retry now / Cancel -->
+                            <Grid IsVisible="{Binding IsPending}" ColumnDefinitions="*,*" ColumnSpacing="10" Margin="0,6,0,0">
+                                <Button Text="Retry now" FontFamily="OpenSansSemibold" CornerRadius="12"
+                                        Command="{Binding Source={RelativeSource AncestorType={x:Type vm:HistoryViewModel}}, Path=RetryCommand, x:DataType=vm:HistoryViewModel}"
+                                        CommandParameter="{Binding .}" />
+                                <Button Grid.Column="1" Text="Cancel" CornerRadius="12"
+                                        BackgroundColor="Transparent" TextColor="{StaticResource Primary}"
+                                        BorderColor="{StaticResource Primary}" BorderWidth="2"
+                                        Command="{Binding Source={RelativeSource AncestorType={x:Type vm:HistoryViewModel}}, Path=CancelCommand, x:DataType=vm:HistoryViewModel}"
+                                        CommandParameter="{Binding .}" />
+                            </Grid>
+                        </VerticalStackLayout>
+                    </Border>
+                </DataTemplate>
+            </CollectionView.ItemTemplate>
+        </CollectionView>
+    </Grid>
 </ContentPage>

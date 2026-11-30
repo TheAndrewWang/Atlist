@@ -6,21 +6,28 @@ using Atlist.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
-// The Device settings screen (Design.pdf page 6), basic version for step 7.1:
-// name, location, resting screen, reset cycle and high priority, then Save.
-// Test screen, Sync clock, Forget this device and Backlight come later.
+// The Device settings screen (Design.pdf page 6): name, location, resting screen, reset cycle,
+// high priority and Save (7.1), plus Test screen, Sync clock and Forget this device (7.3).
+// Backlight color is a stretch goal and isn't here.
 //
 // IQueryAttributable: Shell calls ApplyQueryAttributes with the "?id=..." from the route,
 // so the screen knows which device to show.
 public partial class DeviceSettingsViewModel : ObservableObject, IQueryAttributable
 {
     private readonly IDeviceService _deviceService;
+    private readonly HistoryService _history;
+    private readonly ScheduleService _schedule;
     private Device? _device; // the device as the service has it; edited values stay here until Save
 
-    public DeviceSettingsViewModel(IDeviceService deviceService) => _deviceService = deviceService;
+    public DeviceSettingsViewModel(IDeviceService deviceService, HistoryService history, ScheduleService schedule)
+    {
+        _deviceService = deviceService;
+        _history = history;
+        _schedule = schedule;
+    }
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(SaveCommand))]
+    [NotifyCanExecuteChangedFor(nameof(SaveCommand), nameof(TestScreenCommand), nameof(SyncClockCommand), nameof(ForgetCommand))]
     private bool _isLoaded;
 
     [ObservableProperty]
@@ -147,11 +154,70 @@ public partial class DeviceSettingsViewModel : ObservableObject, IQueryAttributa
         };
 
         DeliveryStatus result = await _deviceService.UpdateDeviceAsync(edited);
+        _device.HasTask = true;
         StatusMessage = result switch
         {
             DeliveryStatus.Delivered => "Saved and sent to the device.",
             DeliveryStatus.Waiting => "Saved. The device will update when it's back in range.",
             _ => "Saved, but the device didn't accept it. It will try again when it reconnects.",
         };
+    }
+
+    private bool IsReady() => IsLoaded;
+
+    // Test screen: a short message so the caregiver can check the LCD. Not saved in History.
+    // Hold 1 hour, because a press would check off the task (Protocol.md, "Done state").
+    [RelayCommand(CanExecute = nameof(IsReady))]
+    private async Task TestScreenAsync()
+    {
+        if (_device is null)
+            return;
+        var message = new Message
+        {
+            Line1 = "TEST SCREEN",
+            Line2 = "Atlist works!",
+            Beep = true,
+            Hold = HoldMode.OneHour,
+            TargetIds = new List<string> { _device.Id },
+        };
+        await _deviceService.SendAsync(message, _device);
+        StatusMessage = message.DeliveryStatus switch
+        {
+            DeliveryStatus.Delivered => "Test shown on the device for up to an hour. Pressing the button checks off the task.",
+            DeliveryStatus.Waiting => "The device is out of range. Try again when it's nearby.",
+            _ => "The device didn't show the test. Check it's on and try again.",
+        };
+    }
+
+    [RelayCommand(CanExecute = nameof(IsReady))]
+    private async Task SyncClockAsync()
+    {
+        if (_device is null)
+            return;
+        DeliveryStatus result = await _deviceService.SyncClockAsync(_device);
+        StatusMessage = result switch
+        {
+            DeliveryStatus.Delivered => "Clock synced.",
+            DeliveryStatus.Waiting => "The device is out of range. It syncs automatically when it reconnects.",
+            _ => "Couldn't sync the clock. Try again.",
+        };
+    }
+
+    // Forget this device: asks first, then removes it and its queued messages, and goes back.
+    [RelayCommand(CanExecute = nameof(IsReady))]
+    private async Task ForgetAsync()
+    {
+        if (_device is null)
+            return;
+        bool sure = await Shell.Current.DisplayAlertAsync(
+            $"Forget {_device.Name}?",
+            "The app stops connecting to it and deletes its settings, schedule and waiting messages. To pair it again, use + on Devices. You can also remove it in your phone's Bluetooth settings.",
+            "Forget", "Keep");
+        if (!sure)
+            return;
+        await _deviceService.ForgetAsync(_device);
+        _history.CancelAllFor(_device.Id);
+        _schedule.RemoveAllFor(_device.Id);
+        await Shell.Current.GoToAsync("..");
     }
 }

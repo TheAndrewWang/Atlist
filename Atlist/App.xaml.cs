@@ -6,7 +6,10 @@ namespace Atlist
     {
         private readonly IDeviceService _devices;
 
-        public App(IDeviceService devices)
+        // HistoryService and ScheduleService are asked for here only so they exist from launch:
+        // they send queued messages and unsynced schedules when a device reconnects, even if
+        // their screens are never opened.
+        public App(IDeviceService devices, HistoryService history, ScheduleService schedule)
         {
             InitializeComponent();
             _devices = devices;

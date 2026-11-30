@@ -43,4 +43,8 @@
 - Learner agreed to Ethan's two Protocol.md rules (Done state; Before the first rest).
 - Learner decided: a newly paired device should prompt the caregiver to set up its task (a message wouldn't help: only config makes the server send rest).
 - Approved AI additions: Device.HasTask saved in Preferences; Pair row shows "Set up task" after pairing; Devices cards show "No task yet" + button; devices configured only via Kevin's state.json show "No task yet" until saved once.
-- Status: implemented 2026-11-30; builds, tests pass; not run yet.
+- Status: implemented 2026-11-30; builds, tests pass; not run on a device yet.
+
+## Speed request (2026-11-30)
+- Learner asked to skip the design loop and have Claude finish the remaining buildable steps quickly (7.2 Quick messages, rest of 7.3, 7.4 History + offline queue, Send message button). Design choices in these steps are Claude's, not the learner's; reported afterwards.
+- Status: implemented 2026-11-30 (7.2, 7.3 rest, 7.4, Send message button); builds, tests pass; not run on a device. Claude's product choices listed in the app.md log for the learner to check.

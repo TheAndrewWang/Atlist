@@ -1,5 +1,6 @@
 namespace Atlist.Services;
 
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Text;
@@ -24,6 +25,8 @@ public sealed class BleDeviceService : IDeviceService
     private static readonly Guid PressUuid   = Guid.Parse("101ef69f-fe23-4d35-8a19-caa905720002");
     private static readonly Guid ClockUuid   = Guid.Parse("101ef69f-fe23-4d35-8a19-caa905720003");
     private static readonly Guid ConfigUuid  = Guid.Parse("101ef69f-fe23-4d35-8a19-caa905720004");
+    // PROPOSED, not agreed yet (docs/proposals/schedule-protocol.md). Optional: older servers lack it.
+    private static readonly Guid ScheduleUuid = Guid.Parse("101ef69f-fe23-4d35-8a19-caa905720005");
 
     private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(15);
     private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(10);
@@ -37,6 +40,9 @@ public sealed class BleDeviceService : IDeviceService
         public ICharacteristic? Message;
         public ICharacteristic? Press;
         public ICharacteristic? Config;
+        public ICharacteristic? Clock;
+        public ICharacteristic? Schedule;       // null if the server doesn't have it (yet)
+        public CancellationTokenSource? Loop;   // cancels this device's KeepConnectedAsync (Forget, Stop)
         public bool ConfigPending;              // settings saved but not on the device yet
         public EventHandler<CharacteristicUpdatedEventArgs>? PressHandler;
         public TaskCompletionSource? Lost;      // completes when the connection drops
@@ -88,6 +94,8 @@ public sealed class BleDeviceService : IDeviceService
             string? name = ble.Name;
             if (name is null || !name.StartsWith(NamePrefix))
                 continue;
+            if (Forgotten().Contains(name))
+                continue; // the caregiver chose Forget; still paired in Android until removed there
 
             AddLink(name, ble, _running.Token);
         }
@@ -111,8 +119,10 @@ public sealed class BleDeviceService : IDeviceService
         }
         StatusChanged?.Invoke(link.Device);
 
-        // One background loop per device. Not awaited: they run side by side until StopAsync.
-        _ = KeepConnectedAsync(link, ct);
+        // One background loop per device. Not awaited: they run side by side until StopAsync or Forget.
+        link.Loop?.Cancel();
+        link.Loop = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        _ = KeepConnectedAsync(link, link.Loop.Token);
     }
 
     public async Task StopAsync()
@@ -167,13 +177,15 @@ public sealed class BleDeviceService : IDeviceService
             ?? throw new InvalidOperationException("Atlist service not found");
         link.Message = await service.GetCharacteristicAsync(MessageUuid);
         link.Press = await service.GetCharacteristicAsync(PressUuid);
-        ICharacteristic clock = await service.GetCharacteristicAsync(ClockUuid);
+        link.Clock = await service.GetCharacteristicAsync(ClockUuid);
         link.Config = await service.GetCharacteristicAsync(ConfigUuid);
-        if (link.Message is null || link.Press is null || clock is null || link.Config is null)
+        if (link.Message is null || link.Press is null || link.Clock is null || link.Config is null)
             throw new InvalidOperationException("A characteristic is missing");
+        try { link.Schedule = await service.GetCharacteristicAsync(ScheduleUuid); }
+        catch (Exception ex) { link.Schedule = null; Debug.WriteLine($"[BLE] {link.Device.Id}: no schedule characteristic ({ex.Message})"); }
 
         // Protocol.md: the app sends the clock right after connecting.
-        await clock.WriteAsync(Ascii(ProtocolEncoder.EncodeClock(DateTimeOffset.Now)), ct);
+        await link.Clock.WriteAsync(Ascii(ProtocolEncoder.EncodeClock(DateTimeOffset.Now)), ct);
 
         // Settings saved while the device was away (or whose write failed) go now.
         if (link.ConfigPending)
@@ -203,6 +215,8 @@ public sealed class BleDeviceService : IDeviceService
         link.Press = null;
         link.Message = null;
         link.Config = null;
+        link.Clock = null;
+        link.Schedule = null;
         link.Lost?.TrySetResult(); // wakes KeepConnectedAsync, which retries
         SetStatus(link, DeviceStatus.OutOfRange);
     }
@@ -288,7 +302,7 @@ public sealed class BleDeviceService : IDeviceService
             return DeliveryStatus.Waiting;
         try
         {
-            await config.WriteAsync(Ascii(ProtocolEncoder.EncodeConfig(link.Device)));
+            await GatedWriteAsync(link.Device.Id, config, Ascii(ProtocolEncoder.EncodeConfig(link.Device)));
             link.ConfigPending = false;
             Save(link);
             return DeliveryStatus.Delivered;
@@ -352,6 +366,107 @@ public sealed class BleDeviceService : IDeviceService
         Preferences.Default.Set(Key(d.Id), JsonSerializer.Serialize(saved));
     }
 
+    public async Task<DeliveryStatus> SyncClockAsync(Device device)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        ICharacteristic? clock;
+        lock (_links) clock = _links.GetValueOrDefault(device.Id)?.Clock;
+        if (clock is null)
+            return DeliveryStatus.Waiting; // it gets the clock anyway when it reconnects
+        try
+        {
+            await GatedWriteAsync(device.Id, clock, Ascii(ProtocolEncoder.EncodeClock(DateTimeOffset.Now)));
+            return DeliveryStatus.Delivered;
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"[BLE] clock to {device.Id}: {ex.Message}");
+            return DeliveryStatus.Failed;
+        }
+    }
+
+    public async Task ForgetAsync(Device device)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        Link? link;
+        lock (_links)
+        {
+            link = _links.GetValueOrDefault(device.Id);
+            _links.Remove(device.Id); // OnDisconnected ignores it from now on
+        }
+        Preferences.Default.Remove(Key(device.Id));
+        SetForgotten(device.Id, true);
+        if (link is null)
+            return;
+
+        link.Loop?.Cancel();
+        try { await _adapter.DisconnectDeviceAsync(link.Ble); }
+        catch (Exception ex) { Debug.WriteLine($"[BLE] forget {device.Id}: {ex.Message}"); }
+    }
+
+    // Ids the caregiver forgot, as a JSON list. Android keeps the pairing, so StartAsync skips these.
+    private const string ForgottenKey = "forgottenDevices";
+
+    private static HashSet<string> Forgotten()
+    {
+        try { return JsonSerializer.Deserialize<HashSet<string>>(Preferences.Default.Get(ForgottenKey, "[]")) ?? new(); }
+        catch (JsonException) { return new(); }
+    }
+
+    private static void SetForgotten(string id, bool forgotten)
+    {
+        var set = Forgotten();
+        if (forgotten ? set.Add(id) : set.Remove(id))
+            Preferences.Default.Set(ForgottenKey, JsonSerializer.Serialize(set));
+    }
+
+    // ---------- schedule (PROPOSED protocol) ----------
+
+    public async Task<DeliveryStatus> SyncScheduleAsync(Device device, IReadOnlyList<Reminder> reminders)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        // Encode everything first: bad data throws here, before the device's schedule is cleared.
+        List<byte[]> writes = new() { Ascii(ProtocolEncoder.ScheduleClear) };
+        writes.AddRange(reminders.Select(r => Ascii(ProtocolEncoder.EncodeReminder(r))));
+
+        Link? link;
+        lock (_links) link = _links.GetValueOrDefault(device.Id);
+        if (link?.Message is null)
+            return DeliveryStatus.Waiting; // not connected
+        if (link.Schedule is null)
+        {
+            Debug.WriteLine($"[BLE] {device.Id}: server has no schedule characteristic yet");
+            return DeliveryStatus.Failed;
+        }
+
+        SemaphoreSlim gate = _writeGates.GetOrAdd(device.Id, _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync(); // clear + adds go out together, nothing in between
+        try
+        {
+            foreach (var payload in writes)
+                await link.Schedule.WriteAsync(payload);
+            return DeliveryStatus.Delivered;
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"[BLE] schedule to {device.Id}: {ex.Message}");
+            return DeliveryStatus.Failed;
+        }
+        finally { gate.Release(); }
+    }
+
+    // One write at a time per device: Android's Bluetooth can't overlap them, and the queue,
+    // schedule and settings screens can all write to the same device at once.
+    private readonly ConcurrentDictionary<string, SemaphoreSlim> _writeGates = new();
+
+    private async Task GatedWriteAsync(string deviceId, ICharacteristic characteristic, byte[] payload)
+    {
+        SemaphoreSlim gate = _writeGates.GetOrAdd(deviceId, _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync();
+        try { await characteristic.WriteAsync(payload); }
+        finally { gate.Release(); }
+    }
+
     // ---------- sending ----------
 
     public async Task SendAsync(Message message, Device device)
@@ -373,7 +488,7 @@ public sealed class BleDeviceService : IDeviceService
 
         try
         {
-            await characteristic.WriteAsync(payload);
+            await GatedWriteAsync(device.Id, characteristic, payload);
             message.DeliveryStatus = DeliveryStatus.Delivered;
         }
         catch (Exception ex)
@@ -476,6 +591,7 @@ public sealed class BleDeviceService : IDeviceService
 
         lock (_found)
             _found.Remove(device.Id);
+        SetForgotten(device.Id, false); // paired again after a Forget
         // Keep it connected like the others. If the app is in the background, StartAsync picks it
         // up on resume because it's paired with Android now.
         if (_running is not null)

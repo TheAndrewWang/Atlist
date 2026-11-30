@@ -70,6 +70,11 @@ public partial class DevicesViewModel : ObservableObject
     [RelayCommand]
     private Task OpenPairAsync() => Shell.Current.GoToAsync("pair");
 
+    // A card's "Send message": switch to the Send tab with this device picked.
+    [RelayCommand]
+    private Task OpenSendAsync(Device device) =>
+        Shell.Current.GoToAsync($"//send?target={Uri.EscapeDataString(device.Id)}");
+
     // A card's Settings button. The id rides along in the route; the settings view model reads it.
     [RelayCommand]
     private Task OpenSettingsAsync(Device device) =>

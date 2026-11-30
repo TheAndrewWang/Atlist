@@ -1,0 +1,163 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:Atlist.ViewModels"
+             xmlns:models="clr-namespace:Atlist.Models"
+             xmlns:controls="clr-namespace:Atlist.Controls"
+             x:Class="Atlist.Views.ReminderEditPage"
+             x:DataType="vm:ReminderEditViewModel"
+             Title="{Binding Title}">
+
+    <ContentPage.Resources>
+        <Style x:Key="SectionLabel" TargetType="Label">
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontFamily" Value="OpenSansSemibold" />
+            <Setter Property="TextColor" Value="{StaticResource Gray600}" />
+            <Setter Property="CharacterSpacing" Value="1" />
+        </Style>
+        <Style x:Key="PillButton" TargetType="Button">
+            <Setter Property="FontFamily" Value="OpenSansSemibold" />
+            <Setter Property="BackgroundColor" Value="Transparent" />
+            <Setter Property="TextColor" Value="{StaticResource Primary}" />
+            <Setter Property="BorderColor" Value="{StaticResource Primary}" />
+            <Setter Property="BorderWidth" Value="2" />
+        </Style>
+    </ContentPage.Resources>
+
+    <ScrollView>
+        <VerticalStackLayout Padding="16,16,16,24" Spacing="10">
+
+            <!-- DEVICE: one chip per device -->
+            <Label Text="DEVICE" Style="{StaticResource SectionLabel}" />
+            <FlexLayout Wrap="Wrap" BindableLayout.ItemsSource="{Binding Targets}">
+                <BindableLayout.ItemTemplate>
+                    <DataTemplate x:DataType="vm:TargetChip">
+                        <Button Text="{Binding Name}" Style="{StaticResource PillButton}"
+                                CornerRadius="22" Margin="0,0,8,8"
+                                Command="{Binding SelectTargetCommand, Source={RelativeSource AncestorType={x:Type vm:ReminderEditViewModel}}, x:DataType=vm:ReminderEditViewModel}"
+                                CommandParameter="{Binding .}">
+                            <Button.Triggers>
+                                <DataTrigger TargetType="Button" Binding="{Binding IsSelected}" Value="True">
+                                    <Setter Property="BackgroundColor" Value="{StaticResource Primary}" />
+                                    <Setter Property="TextColor" Value="White" />
+                                </DataTrigger>
+                            </Button.Triggers>
+                        </Button>
+                    </DataTemplate>
+                </BindableLayout.ItemTemplate>
+            </FlexLayout>
+
+            <!-- TIME -->
+            <Label Text="TIME" Style="{StaticResource SectionLabel}" />
+            <Border BackgroundColor="{StaticResource CardBackground}" Stroke="{StaticResource CardBorder}"
+                    StrokeThickness="2" StrokeShape="RoundRectangle 10" Padding="10,0" HorizontalOptions="Start">
+                <TimePicker Time="{Binding Time}" Format="h:mm tt" FontSize="20" TextColor="{StaticResource Ink}" />
+            </Border>
+
+            <!-- DAYS: presets + seven toggles -->
+            <Label Text="DAYS" Style="{StaticResource SectionLabel}" Margin="0,8,0,0" />
+            <HorizontalStackLayout Spacing="8">
+                <Button Text="Every day" Style="{StaticResource PillButton}" CornerRadius="18" Padding="12,4"
+                        Command="{Binding SetDaysCommand}" CommandParameter="every" />
+                <Button Text="Weekdays" Style="{StaticResource PillButton}" CornerRadius="18" Padding="12,4"
+                        Command="{Binding SetDaysCommand}" CommandParameter="weekdays" />
+                <Button Text="Weekends" Style="{StaticResource PillButton}" CornerRadius="18" Padding="12,4"
+                        Command="{Binding SetDaysCommand}" CommandParameter="weekends" />
+            </HorizontalStackLayout>
+            <FlexLayout Wrap="Wrap" BindableLayout.ItemsSource="{Binding Days}">
+                <BindableLayout.ItemTemplate>
+                    <DataTemplate x:DataType="vm:DayChip">
+                        <Button Text="{Binding Name}" Style="{StaticResource PillButton}"
+                                CornerRadius="20" Margin="0,0,6,6" Padding="10,4" WidthRequest="64"
+                                Command="{Binding ToggleDayCommand, Source={RelativeSource AncestorType={x:Type vm:ReminderEditViewModel}}, x:DataType=vm:ReminderEditViewModel}"
+                                CommandParameter="{Binding .}">
+                            <Button.Triggers>
+                                <DataTrigger TargetType="Button" Binding="{Binding IsSelected}" Value="True">
+                                    <Setter Property="BackgroundColor" Value="{StaticResource Primary}" />
+                                    <Setter Property="TextColor" Value="White" />
+                                </DataTrigger>
+                            </Button.Triggers>
+                        </Button>
+                    </DataTemplate>
+                </BindableLayout.ItemTemplate>
+            </FlexLayout>
+
+            <!-- MESSAGE: same rules and preview as Send -->
+            <Label Text="MESSAGE" Style="{StaticResource SectionLabel}" Margin="0,8,0,0" />
+            <controls:LcdPreview Line1="{Binding Line1}" Line2="{Binding Line2}" />
+
+            <Grid ColumnDefinitions="*,Auto">
+                <Label Text="Top line" FontFamily="OpenSansSemibold" TextColor="{StaticResource Ink}" />
+                <Label Grid.Column="1" Text="{Binding Line1Counter}" TextColor="{StaticResource Gray600}" />
+            </Grid>
+            <Border BackgroundColor="{StaticResource CardBackground}" Stroke="{StaticResource CardBorder}"
+                    StrokeThickness="2" StrokeShape="RoundRectangle 10" Padding="10,0">
+                <Border.Triggers>
+                    <DataTrigger TargetType="Border" Binding="{Binding HasLine1Error}" Value="True">
+                        <Setter Property="Stroke" Value="{StaticResource Error}" />
+                    </DataTrigger>
+                </Border.Triggers>
+                <Entry Text="{Binding Line1}" MaxLength="16" Placeholder="TAKE MEDS" TextColor="{StaticResource Ink}" />
+            </Border>
+            <Label Text="{Binding Line1Error}" IsVisible="{Binding HasLine1Error}" TextColor="{StaticResource Error}" FontSize="13" />
+
+            <Grid ColumnDefinitions="*,Auto">
+                <Label Text="Bottom line" FontFamily="OpenSansSemibold" TextColor="{StaticResource Ink}" />
+                <Label Grid.Column="1" Text="{Binding Line2Counter}" TextColor="{StaticResource Gray600}" />
+            </Grid>
+            <Border BackgroundColor="{StaticResource CardBackground}" Stroke="{StaticResource CardBorder}"
+                    StrokeThickness="2" StrokeShape="RoundRectangle 10" Padding="10,0">
+                <Border.Triggers>
+                    <DataTrigger TargetType="Border" Binding="{Binding HasLine2Error}" Value="True">
+                        <Setter Property="Stroke" Value="{StaticResource Error}" />
+                    </DataTrigger>
+                </Border.Triggers>
+                <Entry Text="{Binding Line2}" MaxLength="16" Placeholder="With breakfast" TextColor="{StaticResource Ink}" />
+            </Border>
+            <Label Text="{Binding Line2Error}" IsVisible="{Binding HasLine2Error}" TextColor="{StaticResource Error}" FontSize="13" />
+
+            <!-- KEEP ON SCREEN + beep -->
+            <Label Text="KEEP ON SCREEN" Style="{StaticResource SectionLabel}" Margin="0,8,0,0" />
+            <Grid ColumnDefinitions="*,*,*" ColumnSpacing="8">
+                <Button Text="Until pressed" Style="{StaticResource PillButton}" CornerRadius="10" FontSize="13" Padding="4,10"
+                        Command="{Binding SelectHoldCommand}" CommandParameter="{x:Static models:HoldMode.UntilPressed}">
+                    <Button.Triggers>
+                        <DataTrigger TargetType="Button" Binding="{Binding Hold}" Value="{x:Static models:HoldMode.UntilPressed}">
+                            <Setter Property="BackgroundColor" Value="{StaticResource Primary}" />
+                            <Setter Property="TextColor" Value="White" />
+                        </DataTrigger>
+                    </Button.Triggers>
+                </Button>
+                <Button Grid.Column="1" Text="1 hour" Style="{StaticResource PillButton}" CornerRadius="10" FontSize="13" Padding="4,10"
+                        Command="{Binding SelectHoldCommand}" CommandParameter="{x:Static models:HoldMode.OneHour}">
+                    <Button.Triggers>
+                        <DataTrigger TargetType="Button" Binding="{Binding Hold}" Value="{x:Static models:HoldMode.OneHour}">
+                            <Setter Property="BackgroundColor" Value="{StaticResource Primary}" />
+                            <Setter Property="TextColor" Value="White" />
+                        </DataTrigger>
+                    </Button.Triggers>
+                </Button>
+                <Button Grid.Column="2" Text="Next reminder" Style="{StaticResource PillButton}" CornerRadius="10" FontSize="13" Padding="4,10"
+                        Command="{Binding SelectHoldCommand}" CommandParameter="{x:Static models:HoldMode.NextReminder}">
+                    <Button.Triggers>
+                        <DataTrigger TargetType="Button" Binding="{Binding Hold}" Value="{x:Static models:HoldMode.NextReminder}">
+                            <Setter Property="BackgroundColor" Value="{StaticResource Primary}" />
+                            <Setter Property="TextColor" Value="White" />
+                        </DataTrigger>
+                    </Button.Triggers>
+                </Button>
+            </Grid>
+            <HorizontalStackLayout Spacing="8">
+                <CheckBox IsChecked="{Binding Beep}" Color="{StaticResource Primary}" />
+                <Label Text="Beep when it's due" VerticalOptions="Center" TextColor="{StaticResource Ink}" />
+            </HorizontalStackLayout>
+
+            <Button Text="Save" Command="{Binding SaveCommand}" Margin="0,12,0,0"
+                    FontFamily="OpenSansSemibold" CornerRadius="12" HeightRequest="50" />
+            <Label Text="{Binding StatusMessage}" FontSize="14" TextColor="{StaticResource Error}"
+                   HorizontalTextAlignment="Center" />
+            <Button Text="Delete reminder" Command="{Binding DeleteCommand}" IsVisible="{Binding IsEditing}"
+                    BackgroundColor="Transparent" TextColor="{StaticResource Error}" FontFamily="OpenSansSemibold" />
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentPage>

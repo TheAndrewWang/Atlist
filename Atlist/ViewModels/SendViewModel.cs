@@ -7,14 +7,40 @@ using Atlist.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
-public partial class SendViewModel : ObservableObject
+// IQueryAttributable: other screens open Send with values in the route.
+//   //send?target=Checklist-3F2A   from a Devices card's "Send message"
+//   ".." with line1/line2           back from Quick messages
+public partial class SendViewModel : ObservableObject, IQueryAttributable
 {
     private readonly IDeviceService _deviceService;
+    private readonly HistoryService _history;
+    private string? _pendingTargetId; // applied when the chips (re)load
 
-    public SendViewModel(IDeviceService deviceService)
+    public SendViewModel(IDeviceService deviceService, HistoryService history)
     {
         _deviceService = deviceService;
+        _history = history;
     }
+
+    public void ApplyQueryAttributes(IDictionary<string, object> query)
+    {
+        if (query.TryGetValue("target", out var target) && target is string id)
+        {
+            _pendingTargetId = id;
+            var chip = Targets.FirstOrDefault(t => t.Device?.Id == id);
+            if (chip is not null)
+                SelectTarget(chip);
+        }
+        if (query.TryGetValue("line1", out var l1) && l1 is string line1)
+            Line1 = line1;
+        if (query.TryGetValue("line2", out var l2) && l2 is string line2)
+            Line2 = line2;
+        // So they aren't applied again on the next visit. Shell can pass a read-only dictionary.
+        try { query.Clear(); } catch (NotSupportedException) { }
+    }
+
+    [RelayCommand]
+    private Task OpenQuickMessagesAsync() => Shell.Current.GoToAsync("quick");
 
     // The chips: one per device, then "All devices".
     public ObservableCollection<TargetChip> Targets { get; } = new();
@@ -90,8 +116,10 @@ public partial class SendViewModel : ObservableObject
         }
         Targets.Add(new TargetChip("All devices", null));
 
-        // Keep the caregiver's choice when coming back to the tab; otherwise pick the first chip.
-        SelectTarget(Targets.FirstOrDefault(t => t.Name == previousName) ?? Targets[0]);
+        // A device asked for by another screen wins; then the caregiver's last choice; then the first chip.
+        TargetChip? wanted = _pendingTargetId is null ? null : Targets.FirstOrDefault(t => t.Device?.Id == _pendingTargetId);
+        _pendingTargetId = null;
+        SelectTarget(wanted ?? Targets.FirstOrDefault(t => t.Name == previousName) ?? Targets[0]);
     }
 
     [RelayCommand]
@@ -123,27 +151,20 @@ public partial class SendViewModel : ObservableObject
             ? new List<Device> { one }
             : Targets.Where(t => t.Device is not null).Select(t => t.Device!).ToList();
 
-        // One Message per device, because each one gets its own delivery status.
+        // One history entry per device, because each one gets its own delivery status.
+        // Out-of-range ones stay Waiting and go out automatically when the device reconnects.
         int waiting = 0, failed = 0;
         foreach (var device in devices)
         {
-            var message = new Message
-            {
-                Line1 = Line1,
-                Line2 = Line2,
-                Beep = Beep,
-                Hold = Hold,
-                TargetIds = new List<string> { device.Id },
-            };
-            await _deviceService.SendAsync(message, device);
-            if (message.DeliveryStatus == DeliveryStatus.Waiting)
+            DeliveryStatus status = await _history.SendAsync(Line1, Line2, Beep, Hold, device);
+            if (status == DeliveryStatus.Waiting)
                 waiting++;
-            else if (message.DeliveryStatus == DeliveryStatus.Failed)
+            else if (status == DeliveryStatus.Failed)
                 failed++;
         }
 
         StatusMessage = $"Sent to {SelectedTarget.Name}."
-            + (waiting > 0 ? $" {waiting} out of range, waiting to deliver." : "")
-            + (failed > 0 ? $" {failed} failed. Check the device is on and try again." : "");
+            + (waiting > 0 ? $" {waiting} out of range: it will deliver when back in range." : "")
+            + (failed > 0 ? $" {failed} failed. Retry it from History." : "");
     }
 }

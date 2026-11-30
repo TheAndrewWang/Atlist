@@ -97,7 +97,7 @@ Done during the repo reset:
   - `Views/PairPage.xaml` and `ViewModels/PairViewModel.cs`: the "Connect your checklist devices" screen. It scans for `Checklist-XXXX`, pairs, then names the device. Show **6** passkey digits, not 4.
 - **Checkpoint (M2):** on a real phone, the app pairs, sends a message that shows on the LCD, and sees the button press.
 
-### [ ] 7. Remaining screens and saving data
+### [ ] 7. Remaining screens and saving data (7.1–7.5 code done 2026-11-30; 7.5 built on an unagreed proposal; board tests pending)
 Do these one at a time, in this order:
 1. **Saving data:** `sqlite-net-pcl` or `Preferences` for devices, quick messages and history.
 2. **Quick messages:** a list with use counts. Tapping one loads it into Send, which teaches Shell navigation with parameters.
@@ -111,6 +111,31 @@ Do these one at a time, in this order:
 ## Progress log
 
 Newest entry first. At the end of each session, write what you finished, what's half-done, and the next action.
+
+- **2026-11-30 (Schedule):**
+  - Andrew asked Claude to finish the Schedule page quickly (Claude's design). The phone test of 7.2–7.4 with the fake (before this) passed: Send message picks the device; Quick messages fill Send; History shows Delivered and Waiting, and the filters, Retry and Cancel work; Settings checks input, and Test screen, Sync clock and Forget work; pairing failure and success, and "Set up task", show.
+  - **7.5 Schedule, built against a PROPOSAL, not the agreed protocol:** `docs/proposals/schedule-protocol.md` (new characteristic `…0005`; `clear`, then one `add|HH:MM|days|line1|line2|beep|hold` per reminder; days are 7 characters starting Monday; max 20 per device; Python fires them with `show`). **Kevin, Ethan and Andrew must all agree before it goes into Protocol.md**, and Kevin has to add the characteristic to the server. Protocol.md itself is unchanged.
+    - `Atlist.Core`: `Models/Reminder.cs`, `ProtocolEncoder.EncodeReminder` + `ScheduleClear`, `ProtocolRules.MaxReminders`; 8 new tests (33/33 pass).
+    - `BleDeviceService.SyncScheduleAsync` writes `clear` + adds. The characteristic is optional: if the server doesn't have it, the result is Failed and the device shows "Not synced". A per-device write lock now keeps History, Schedule and Settings writes from overlapping.
+    - `Services/ScheduleService.cs` (singleton, created in `App`): reminders and unsynced devices are saved in Preferences, a device is resent whenever it connects while unsynced, and Forget deletes its reminders.
+    - `ViewModels/ScheduleViewModel.cs` + `Views/SchedulePage.xaml` (grouped Every day / Weekdays / Weekends / custom, tap to edit, swipe to delete, "+"), `ViewModels/ReminderEditViewModel.cs` + `Views/ReminderEditPage.xaml` (device, time, days, lines with preview and checks, hold, beep, Save, Delete), route `reminder`.
+  - **Not run on a device yet** (builds with 0 warnings). `App`'s constructor changed, so check that the app still starts.
+  - **Next:** send the proposal to Kevin and Ethan. A quick launch + Schedule check on the phone with the fake. Commit (it's a big set: consider one commit per step). Board test once `pair_show` and the schedule characteristic exist. PR into `main`.
+
+- **2026-11-30 (end of day):**
+  - Andrew asked Claude to finish the remaining buildable steps quickly, so **the design choices below are Claude's**. Everything is uncommitted. It **builds with 0 warnings and 25/25 tests pass, but none of it has run on a device yet** (the phone wasn't connected).
+  - **7.2 Quick messages:** `Services/QuickMessageStore.cs` (Preferences `quickMessages`, starts with Design.pdf's six examples at 0 uses), `ViewModels/QuickMessagesViewModel.cs`, `Views/QuickMessagesPage.xaml(.cs)`, route `quick`. Send's "Quick messages" link opens it. Tapping a message counts the use and goes back to Send with both lines filled (`..` with `line1`/`line2`; `SendViewModel` is now `IQueryAttributable`). Swipe left deletes. "+ New quick message" opens a small form, and new ones go under "My messages".
+  - **7.3 rest:** Test screen (sends `TEST SCREEN / Atlist works!`, beep, hold 1 hour, not saved in History; a press would check off the task, per Ethan's done rule), Sync clock (`IDeviceService.SyncClockAsync`, writes `clock`), Forget this device (`IDeviceService.ForgetAsync` with a confirm dialog: stops the connection loop, deletes the saved settings, and adds the id to a Preferences `forgottenDevices` list that `StartAsync` skips, because Android keeps the pairing; pairing again from the Pair screen un-forgets it; its waiting messages are cancelled). Backlight color (stretch) not done.
+  - **7.4 History + offline queue:** `Services/HistoryService.cs` (singleton, created in `App`'s constructor): every Send goes through it, it's saved in Preferences `history` (keeps 200, never drops undelivered), and on `StatusChanged` → Connected it sends that device's Waiting messages, oldest first. Failed ones wait for Retry. `ViewModels/HistoryViewModel.cs` + `Views/HistoryPage.xaml`: All / Delivered / Waiting (Waiting includes Failed), grouped TODAY / YESTERDAY / date, with Retry now and Cancel. One entry per device (Design.pdf's "2 of 3 delivered" grouping isn't done).
+  - Devices card **Send message** opens the Send tab with that device picked (`//send?target=`).
+  - **7.5 Schedule** is still blocked on a Protocol.md schedule section.
+  - Choices Claude made that Andrew should check (each is quick to change):
+    - Sending the queue on reconnect fires the messages back to back. The LCD ends up showing only the last one, old messages still go out, and History marks them all Delivered.
+    - A delivered message's time becomes the delivery time, so yesterday's message delivered today moves under TODAY.
+    - The Waiting filter includes Failed messages.
+    - Swipe-to-delete on Quick messages doesn't ask for confirmation.
+    - Test screen sends a real `show`, so a press during it checks off the task.
+  - **Next:** test with the phone using the fake (temporarily set the DI line in `MauiProgram.cs` to `true`, then put it back): Quick messages (tap fills Send, count goes up, add, swipe-delete); Send to the out-of-range fake device → History shows Waiting, Retry and Cancel work; Settings → Test screen, Sync clock, Forget (device disappears); Devices card Send message picks the device. Use `sed` for the DI swap, not an old backup of `MauiProgram.cs`, and before committing check that it has both `DeviceType.Virtual` and `AddSingleton<HistoryService>`. The fake never reports a reconnect, so **sending the queue on reconnect can only be tested with a board**. Then commit (possibly one commit per step for small PRs), then the board test (blocked on Kevin's `pair_show`): pairing; send to an out-of-range board, bring it back, and check History turns Delivered and the LCD shows the message; Test screen; Sync clock; Forget, then pair again from the Pair screen. Then a PR into `main`.
 
 - **2026-11-30 (later):**
   - Step 7.1 (saving) plus a basic Device settings screen (part of 7.3) written, uncommitted. **Builds with 0 warnings and 25/25 tests pass, but not run yet**: the phone disconnected, and without a paired board its Devices list is empty, so Settings can't be opened.

@@ -35,11 +35,15 @@
                 <Label Text="Send a message"
                        FontSize="32" FontFamily="OpenSansSemibold"
                        TextColor="{StaticResource Ink}" />
-                <!-- Wired up in step 7 (Quick messages) -->
+                <!-- Opens Quick messages (7.2); tapping one there fills in the two lines -->
                 <Label Grid.Column="1" Text="Quick messages"
                        TextDecorations="Underline" FontFamily="OpenSansSemibold"
                        TextColor="{StaticResource Primary}"
-                       VerticalOptions="Center" />
+                       VerticalOptions="Center">
+                    <Label.GestureRecognizers>
+                        <TapGestureRecognizer Command="{Binding OpenQuickMessagesCommand}" />
+                    </Label.GestureRecognizers>
+                </Label>
             </Grid>
 
             <!-- SEND TO: one chip per device + All devices. FlexLayout wraps them onto new rows. -->

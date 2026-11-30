@@ -1,6 +1,74 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:Atlist.ViewModels"
              x:Class="Atlist.Views.SchedulePage"
-             Title="Schedule Task to a Device">
+             x:DataType="vm:ScheduleViewModel"
+             Title="Schedule"
+             Shell.NavBarIsVisible="False">
+
+    <Grid RowDefinitions="Auto,*,Auto" Padding="16,24,16,16" RowSpacing="12">
+
+        <!-- Header: title + "Saved on each device" (or that some aren't synced) | "+" -->
+        <Grid ColumnDefinitions="*,Auto">
+            <VerticalStackLayout Spacing="2" VerticalOptions="Center">
+                <Label Text="Schedule" FontSize="32" FontFamily="OpenSansSemibold"
+                       TextColor="{StaticResource Ink}" />
+                <Label Text="{Binding Subtitle}" FontSize="15" TextColor="{StaticResource Gray600}" />
+            </VerticalStackLayout>
+            <Button Grid.Column="1" Text="+" FontSize="28" Command="{Binding AddCommand}"
+                    WidthRequest="56" HeightRequest="56" CornerRadius="14" Padding="0" />
+        </Grid>
+
+        <Label Grid.Row="1" IsVisible="{Binding IsEmpty}" FontSize="15" TextColor="{StaticResource Gray600}"
+               Text="No reminders yet. Tap + to add one. Each device shows its reminders at the set time, even when your phone is away." />
+
+        <CollectionView Grid.Row="1" ItemsSource="{Binding Groups}" IsGrouped="True">
+            <CollectionView.GroupHeaderTemplate>
+                <DataTemplate x:DataType="vm:ReminderGroup">
+                    <Label Text="{Binding Name}" Margin="0,12,0,6"
+                           FontSize="13" FontFamily="OpenSansSemibold" CharacterSpacing="1"
+                           TextColor="{StaticResource Gray600}" />
+                </DataTemplate>
+            </CollectionView.GroupHeaderTemplate>
+
+            <CollectionView.ItemTemplate>
+                <DataTemplate x:DataType="vm:ReminderRow">
+                    <SwipeView Margin="0,0,0,10">
+                        <SwipeView.RightItems>
+                            <SwipeItems Mode="Execute">
+                                <SwipeItem Text="Delete" BackgroundColor="{StaticResource Error}"
+                                           Command="{Binding Source={RelativeSource AncestorType={x:Type vm:ScheduleViewModel}}, Path=DeleteCommand, x:DataType=vm:ScheduleViewModel}"
+                                           CommandParameter="{Binding .}" />
+                            </SwipeItems>
+                        </SwipeView.RightItems>
+
+                        <Border BackgroundColor="{StaticResource CardBackground}"
+                                Stroke="{StaticResource CardBorder}" StrokeThickness="1"
+                                StrokeShape="RoundRectangle 14" Padding="16,12">
+                            <Border.GestureRecognizers>
+                                <TapGestureRecognizer
+                                    Command="{Binding Source={RelativeSource AncestorType={x:Type vm:ScheduleViewModel}}, Path=EditCommand, x:DataType=vm:ScheduleViewModel}"
+                                    CommandParameter="{Binding .}" />
+                            </Border.GestureRecognizers>
+                            <Grid ColumnDefinitions="90,*" ColumnSpacing="12">
+                                <Label Text="{Binding Time}" FontSize="17" FontFamily="OpenSansSemibold"
+                                       TextColor="{StaticResource Ink}" VerticalOptions="Center" />
+                                <VerticalStackLayout Grid.Column="1" Spacing="2">
+                                    <Label Text="{Binding Lines}" FontSize="15" FontFamily="OpenSansSemibold"
+                                           TextColor="{StaticResource Ink}" />
+                                    <Label Text="{Binding Detail}" FontSize="13" TextColor="{StaticResource Gray600}" />
+                                    <Label Text="Not synced yet: sends when the device is back in range"
+                                           IsVisible="{Binding NotSynced}" FontSize="12" TextColor="#9A5B22" />
+                                </VerticalStackLayout>
+                            </Grid>
+                        </Border>
+                    </SwipeView>
+                </DataTemplate>
+            </CollectionView.ItemTemplate>
+        </CollectionView>
+
+        <Label Grid.Row="2" Text="Tap a reminder to edit it. Swipe left to delete."
+               FontSize="13" TextColor="{StaticResource Gray600}" HorizontalTextAlignment="Center" />
+    </Grid>
 </ContentPage>

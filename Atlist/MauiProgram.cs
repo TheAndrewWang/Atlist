@@ -37,6 +37,19 @@ namespace Atlist
             builder.Services.AddTransient<PairPage>();
             builder.Services.AddTransient<DeviceSettingsViewModel>();
             builder.Services.AddTransient<DeviceSettingsPage>();
+            // History owns the offline queue, so it lives for the whole session (App creates it at startup).
+            builder.Services.AddSingleton<HistoryService>();
+            builder.Services.AddSingleton<HistoryViewModel>();
+            builder.Services.AddSingleton<HistoryPage>();
+            builder.Services.AddSingleton<QuickMessageStore>();
+            builder.Services.AddTransient<QuickMessagesViewModel>();
+            builder.Services.AddTransient<QuickMessagesPage>();
+            // Schedule owns re-sending to devices that weren't synced, so it lives for the session too.
+            builder.Services.AddSingleton<ScheduleService>();
+            builder.Services.AddSingleton<ScheduleViewModel>();
+            builder.Services.AddSingleton<SchedulePage>();
+            builder.Services.AddTransient<ReminderEditViewModel>();
+            builder.Services.AddTransient<ReminderEditPage>();
 
             return builder.Build();
         }

@@ -126,6 +126,20 @@
             <Label Text="{Binding StatusMessage}" FontSize="14" TextColor="{StaticResource Gray600}"
                    HorizontalTextAlignment="Center" />
 
+            <!-- Test screen | Sync clock -->
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="10" Margin="0,8,0,0">
+                <Button Text="Test screen" Command="{Binding TestScreenCommand}" CornerRadius="12"
+                        BackgroundColor="Transparent" TextColor="{StaticResource Primary}"
+                        BorderColor="{StaticResource Primary}" BorderWidth="2" FontFamily="OpenSansSemibold" />
+                <Button Grid.Column="1" Text="Sync clock" Command="{Binding SyncClockCommand}" CornerRadius="12"
+                        BackgroundColor="Transparent" TextColor="{StaticResource Primary}"
+                        BorderColor="{StaticResource Primary}" BorderWidth="2" FontFamily="OpenSansSemibold" />
+            </Grid>
+
+            <Button Text="Forget this device" Command="{Binding ForgetCommand}" Margin="0,16,0,0"
+                    BackgroundColor="Transparent" TextColor="{StaticResource Error}"
+                    FontFamily="OpenSansSemibold" />
+
         </VerticalStackLayout>
     </ScrollView>
 </ContentPage>

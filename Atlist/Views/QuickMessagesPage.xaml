@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:Atlist.ViewModels"
+             xmlns:services="clr-namespace:Atlist.Services"
+             x:Class="Atlist.Views.QuickMessagesPage"
+             x:DataType="vm:QuickMessagesViewModel"
+             Title="Quick messages">
+
+    <Grid RowDefinitions="Auto,*,Auto" Padding="16,8,16,16" RowSpacing="12">
+
+        <Label Text="Tap one to load it into the message screen. Swipe left to delete."
+               FontSize="15" TextColor="{StaticResource Gray600}" />
+
+        <!-- Grouped list: a header per category (QuickMessageGroup.Name) -->
+        <CollectionView Grid.Row="1" ItemsSource="{Binding Groups}" IsGrouped="True">
+            <CollectionView.GroupHeaderTemplate>
+                <DataTemplate x:DataType="vm:QuickMessageGroup">
+                    <Label Text="{Binding Name}" Margin="0,12,0,6"
+                           FontSize="13" FontFamily="OpenSansSemibold" CharacterSpacing="1"
+                           TextColor="{StaticResource Gray600}" />
+                </DataTemplate>
+            </CollectionView.GroupHeaderTemplate>
+
+            <CollectionView.ItemTemplate>
+                <DataTemplate x:DataType="services:QuickMessage">
+                    <SwipeView Margin="0,0,0,10">
+                        <SwipeView.RightItems>
+                            <SwipeItems Mode="Execute">
+                                <SwipeItem Text="Delete" BackgroundColor="{StaticResource Error}"
+                                           Command="{Binding Source={RelativeSource AncestorType={x:Type vm:QuickMessagesViewModel}}, Path=DeleteCommand, x:DataType=vm:QuickMessagesViewModel}"
+                                           CommandParameter="{Binding .}" />
+                            </SwipeItems>
+                        </SwipeView.RightItems>
+
+                        <Border BackgroundColor="{StaticResource CardBackground}"
+                                Stroke="{StaticResource CardBorder}" StrokeThickness="1"
+                                StrokeShape="RoundRectangle 14" Padding="16,12">
+                            <Border.GestureRecognizers>
+                                <TapGestureRecognizer
+                                    Command="{Binding Source={RelativeSource AncestorType={x:Type vm:QuickMessagesViewModel}}, Path=UseCommand, x:DataType=vm:QuickMessagesViewModel}"
+                                    CommandParameter="{Binding .}" />
+                            </Border.GestureRecognizers>
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                <VerticalStackLayout>
+                                    <Label Text="{Binding Line1}" FontSize="16" FontFamily="OpenSansSemibold"
+                                           TextColor="{StaticResource Ink}" />
+                                    <Label Text="{Binding Line2}" FontSize="14" TextColor="{StaticResource Gray600}" />
+                                </VerticalStackLayout>
+                                <Label Grid.Column="1" Text="{Binding UseCount, StringFormat='Used {0}×'}"
+                                       FontSize="13" TextColor="{StaticResource Gray600}" VerticalOptions="Center" />
+                            </Grid>
+                        </Border>
+                    </SwipeView>
+                </DataTemplate>
+            </CollectionView.ItemTemplate>
+        </CollectionView>
+
+        <!-- "+ New quick message", which opens a small form in place -->
+        <VerticalStackLayout Grid.Row="2" Spacing="8">
+            <Button Text="+ New quick message" Command="{Binding StartAddingCommand}"
+                    FontFamily="OpenSansSemibold" CornerRadius="12"
+                    BackgroundColor="Transparent" TextColor="{StaticResource Primary}"
+                    BorderColor="{StaticResource Primary}" BorderWidth="2">
+                <Button.Triggers>
+                    <DataTrigger TargetType="Button" Binding="{Binding IsAdding}" Value="True">
+                        <Setter Property="IsVisible" Value="False" />
+                    </DataTrigger>
+                </Button.Triggers>
+            </Button>
+
+            <Border IsVisible="{Binding IsAdding}"
+                    BackgroundColor="{StaticResource CardBackground}" Stroke="{StaticResource CardBorder}"
+                    StrokeThickness="1" StrokeShape="RoundRectangle 14" Padding="12">
+                <VerticalStackLayout Spacing="8">
+                    <Entry Text="{Binding NewLine1}" MaxLength="16" Placeholder="Top line" TextColor="{StaticResource Ink}" />
+                    <Entry Text="{Binding NewLine2}" MaxLength="16" Placeholder="Bottom line" TextColor="{StaticResource Ink}" />
+                    <Label Text="{Binding NewError}" IsVisible="{Binding HasNewError}"
+                           TextColor="{StaticResource Error}" FontSize="13" />
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                        <Button Text="Cancel" Command="{Binding CancelAddingCommand}" CornerRadius="12"
+                                BackgroundColor="Transparent" TextColor="{StaticResource Primary}"
+                                BorderColor="{StaticResource Primary}" BorderWidth="2" />
+                        <Button Grid.Column="1" Text="Save" Command="{Binding SaveNewCommand}"
+                                FontFamily="OpenSansSemibold" CornerRadius="12" />
+                    </Grid>
+                </VerticalStackLayout>
+            </Border>
+        </VerticalStackLayout>
+    </Grid>
+</ContentPage>
