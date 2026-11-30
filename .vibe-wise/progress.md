@@ -31,4 +31,16 @@
 - First version had a blank screen until the scan ended and no failure path; revised after the Design.pdf instructions and failure cases (wrong passkey, cancelled dialog, 2-min pair mode) were pointed out.
 - Naming: learner delegated ("wherever you think is best"); AI recommended deferring to Device settings (7.3) because naming sends config, which needs the other settings, and nothing is saved until 7.1.
 - Approved AI additions: 30 s scan + "Scan again"; leaving the page cancels the scan; per-row Pair / Pairing… / Paired / failed + Try again; one pairing at a time; instructions say 6-digit code. Fake service: ~2 s pair, one fake device always fails.
-- Status: implemented 2026-11-30. Scan/Cancel/Scan again/leave-page tested on the learner's phone without a board; pairing untested. Open decision for the learner: what the screen shows when a scan fails.
+- Status: implemented 2026-11-30. Scan/Cancel/Scan again/leave-page tested on the learner's phone without a board; pairing untested. Scan failure: learner wants the screen to say it didn't work; deferred past the MVP (2026-11-30).
+
+## Saving data (step 7.1, with a basic 7.3)
+- Learner decided (2026-11-30): Preferences key/value for now (maybe SQLite later); save the task so it survives a restart; done state and reset timer left out of 7.1 (they live on the device; reading them needs the Status characteristic); Preferences code inside BleDeviceService; fake service doesn't need to save.
+- Learner first wanted to save done state and time-until-reset; AI pointed out Protocol.md gives reset cycles to Python, so a phone copy would drift.
+- Learner delegated the rest ("do whatever you think is best"). Approved AI proposals: combine with a basic Device settings screen (name, location, resting lines + LCD preview, reset stepper, high priority, Save); one Preferences JSON per device; IDeviceService.UpdateDeviceAsync saves + writes config if connected, else config on next connect; save LastCount; defaults Name = Id, ResetHours = 24; CheckText validation; Shell route settings?id=; quick messages/history not saved.
+- Status: implemented 2026-11-30; builds, tests pass; not run on a device yet.
+
+## Team protocol rules + new-device prompt (2026-11-30)
+- Learner agreed to Ethan's two Protocol.md rules (Done state; Before the first rest).
+- Learner decided: a newly paired device should prompt the caregiver to set up its task (a message wouldn't help: only config makes the server send rest).
+- Approved AI additions: Device.HasTask saved in Preferences; Pair row shows "Set up task" after pairing; Devices cards show "No task yet" + button; devices configured only via Kevin's state.json show "No task yet" until saved once.
+- Status: implemented 2026-11-30; builds, tests pass; not run yet.

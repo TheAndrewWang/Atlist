@@ -89,9 +89,15 @@
 
                                 <Label Text="{Binding Error}" IsVisible="{Binding IsFailed}"
                                        FontSize="13" TextColor="{StaticResource Error}" />
-                                <Label Text="Paired. It's on your devices list now."
-                                       IsVisible="{Binding IsPaired}"
-                                       FontSize="13" TextColor="{StaticResource Gray600}" />
+                                <!-- Paired: the device ignores presses until it has a task, so ask for one -->
+                                <VerticalStackLayout IsVisible="{Binding IsPaired}" Spacing="8">
+                                    <Label Text="Paired. Set up its task so it responds to presses."
+                                           FontSize="13" TextColor="{StaticResource Gray600}" />
+                                    <Button Text="Set up task"
+                                            Command="{Binding Source={RelativeSource AncestorType={x:Type vm:PairViewModel}}, Path=SetUpTaskCommand, x:DataType=vm:PairViewModel}"
+                                            CommandParameter="{Binding .}"
+                                            FontFamily="OpenSansSemibold" CornerRadius="12" />
+                                </VerticalStackLayout>
                             </VerticalStackLayout>
                         </Border>
                     </DataTemplate>

@@ -15,6 +15,7 @@ public class FakeDeviceService : IDeviceService
             RestLine2 = "Due 8:00 AM",
             Status = DeviceStatus.OutOfRange,
             Location = "Troy",
+            HasTask = true,
         },
         new Device
         {
@@ -24,6 +25,7 @@ public class FakeDeviceService : IDeviceService
             RestLine2 = "Due 9:00 AM",
             Status = DeviceStatus.Connected,
             Location = "Troy",
+            HasTask = true,
         },
         new Device
         {
@@ -33,6 +35,7 @@ public class FakeDeviceService : IDeviceService
             RestLine2 = "Due 10:00 AM",
             Status = DeviceStatus.Connected,
             Location = "Troy",
+            HasTask = true,
         },
     };
     private readonly List<Message> _sent = new();
@@ -119,6 +122,22 @@ public class FakeDeviceService : IDeviceService
             }
             yield return device;
         }
+    }
+
+    // In memory only: the fake doesn't save anything.
+    public Task<DeliveryStatus> UpdateDeviceAsync(Device device)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        var mine = _devices.FirstOrDefault(d => d.Id == device.Id)
+            ?? throw new InvalidOperationException($"{device.Id} isn't paired");
+        mine.Name = device.Name;
+        mine.Location = device.Location;
+        mine.RestLine1 = device.RestLine1;
+        mine.RestLine2 = device.RestLine2;
+        mine.ResetHours = device.ResetHours;
+        mine.HighPriority = device.HighPriority;
+        mine.HasTask = true;
+        return Task.FromResult(mine.Status == DeviceStatus.Connected ? DeliveryStatus.Delivered : DeliveryStatus.Waiting);
     }
 
     // Pretends to wait for the caregiver to type the passkey. "Buy Food" (8B9E) always fails,

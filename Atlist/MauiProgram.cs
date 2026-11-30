@@ -35,6 +35,8 @@ namespace Atlist
             // Transient: each visit to the Pair screen starts fresh.
             builder.Services.AddTransient<PairViewModel>();
             builder.Services.AddTransient<PairPage>();
+            builder.Services.AddTransient<DeviceSettingsViewModel>();
+            builder.Services.AddTransient<DeviceSettingsPage>();
 
             return builder.Build();
         }

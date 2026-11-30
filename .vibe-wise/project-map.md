@@ -15,6 +15,7 @@ Caregiver Android app that sends two-line messages to checklist devices (Arduino
 - Services: Atlist/Services/IDeviceService.cs, FakeDeviceService.cs (in-memory), BleDeviceService.cs (Plugin.BLE; 6a implemented 2026-11-29 but not tested on hardware). Learner chose: stay connected while the app is open, catch up on reconnect, report restarts. DI: fake on the emulator, BLE on a phone.
 - ViewModels: Atlist/ViewModels/DevicesViewModel.cs (CommunityToolkit.Mvvm)
 - Pair: Atlist/Views/PairPage.xaml(.cs), ViewModels/PairViewModel.cs, PairCandidate.cs, Services/PairingFailedException.cs, implemented 2026-11-30 (6b). Learner chose: "+" opens it; instructions + spinner + Cancel; live list; failure + Try again; naming deferred to 7.3. Scanning tested on a phone; pairing not yet.
+- Settings: Atlist/ViewModels/DeviceSettingsViewModel.cs, Views/DeviceSettingsPage.xaml(.cs), route settings?id=, implemented 2026-11-30 (basic: name, location, resting lines, reset, high priority, Save). Not yet run.
 - Views: Atlist/Views/DevicesPage.xaml (full); SendPage, SchedulePage, HistoryPage (placeholders)
 - Controls: Atlist/Controls/LcdPreview.xaml(.cs), implemented 2026-11-28. Learner chose a ContentView with only Line1/Line2. AI additions (approved): the out-of-range trigger stays on the page; x:Reference binding; "" defaults. Used in the DevicesPage cards.
 - Shell tabs: Atlist/AppShell.xaml; DI: Atlist/MauiProgram.cs
@@ -26,7 +27,7 @@ DevicesPage --binds--> DevicesViewModel --IDeviceService--> Fake (emulator) | Bl
 App window Created/Resumed -> permission -> StartAsync; Stopped -> StopAsync
 
 ## Data and Trust Boundaries
-- No persistence yet (step 7).
+- Preferences (7.1, 2026-11-30): BleDeviceService saves each device's settings, LastCount and config-pending flag as JSON under device:<Id>. Done state/reset timer live on the device.
 - The device re-validates every payload; the app validates input first.
 
 ## Build and Deployment

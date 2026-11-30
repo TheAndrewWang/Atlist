@@ -3,6 +3,7 @@ namespace Atlist.Services;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Text;
+using System.Text.Json;
 using System.Threading.Channels;
 using Atlist.Models;
 using Atlist.Protocol;
@@ -22,6 +23,7 @@ public sealed class BleDeviceService : IDeviceService
     private static readonly Guid MessageUuid = Guid.Parse("101ef69f-fe23-4d35-8a19-caa905720001");
     private static readonly Guid PressUuid   = Guid.Parse("101ef69f-fe23-4d35-8a19-caa905720002");
     private static readonly Guid ClockUuid   = Guid.Parse("101ef69f-fe23-4d35-8a19-caa905720003");
+    private static readonly Guid ConfigUuid  = Guid.Parse("101ef69f-fe23-4d35-8a19-caa905720004");
 
     private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(15);
     private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(10);
@@ -34,6 +36,8 @@ public sealed class BleDeviceService : IDeviceService
         public required IDevice Ble;            // Plugin.BLE's handle for the radio connection
         public ICharacteristic? Message;
         public ICharacteristic? Press;
+        public ICharacteristic? Config;
+        public bool ConfigPending;              // settings saved but not on the device yet
         public EventHandler<CharacteristicUpdatedEventArgs>? PressHandler;
         public TaskCompletionSource? Lost;      // completes when the connection drops
         public int? LastCount;                  // last press count seen; null = none yet since launch
@@ -98,9 +102,9 @@ public sealed class BleDeviceService : IDeviceService
         {
             if (!_links.TryGetValue(name, out link!))
             {
-                // Until step 7.1 saves the caregiver's names, show the advertised name.
-                var device = new Device { Id = name, Name = name, Status = DeviceStatus.OutOfRange };
+                var device = new Device { Id = name, Status = DeviceStatus.OutOfRange };
                 link = new Link { Device = device, Ble = ble };
+                Load(link); // the caregiver's settings and the last press count, if saved before
                 _links[name] = link;
             }
             link.Ble = ble;
@@ -164,11 +168,16 @@ public sealed class BleDeviceService : IDeviceService
         link.Message = await service.GetCharacteristicAsync(MessageUuid);
         link.Press = await service.GetCharacteristicAsync(PressUuid);
         ICharacteristic clock = await service.GetCharacteristicAsync(ClockUuid);
-        if (link.Message is null || link.Press is null || clock is null)
+        link.Config = await service.GetCharacteristicAsync(ConfigUuid);
+        if (link.Message is null || link.Press is null || clock is null || link.Config is null)
             throw new InvalidOperationException("A characteristic is missing");
 
         // Protocol.md: the app sends the clock right after connecting.
         await clock.WriteAsync(Ascii(ProtocolEncoder.EncodeClock(DateTimeOffset.Now)), ct);
+
+        // Settings saved while the device was away (or whose write failed) go now.
+        if (link.ConfigPending)
+            await WriteConfigAsync(link);
 
         // Live presses from now on...
         link.PressHandler = (_, e) => OnPressPayload(link, e.Characteristic.Value, whileAway: false);
@@ -193,6 +202,7 @@ public sealed class BleDeviceService : IDeviceService
             link.Press.ValueUpdated -= link.PressHandler;
         link.Press = null;
         link.Message = null;
+        link.Config = null;
         link.Lost?.TrySetResult(); // wakes KeepConnectedAsync, which retries
         SetStatus(link, DeviceStatus.OutOfRange);
     }
@@ -235,11 +245,111 @@ public sealed class BleDeviceService : IDeviceService
                 newPresses = count - link.LastCount.Value;
             link.LastCount = count;
         }
+        Save(link); // so presses made while the app is closed are counted next launch
 
         if (restarted)
             Restarted?.Invoke(link.Device.Id);
         if (newPresses > 0)
             Pressed?.Invoke(link.Device.Id, newPresses, whileAway);
+    }
+
+    // ---------- settings (step 7.1) ----------
+
+    public async Task<DeliveryStatus> UpdateDeviceAsync(Device device)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        // Encode first: settings that break Protocol.md throw here, before anything is saved.
+        ProtocolEncoder.EncodeConfig(device);
+
+        Link link;
+        lock (_links)
+            link = _links.GetValueOrDefault(device.Id) ?? throw new InvalidOperationException($"{device.Id} isn't paired");
+
+        // Copy the edited values onto the device the screens show.
+        link.Device.Name = device.Name;
+        link.Device.Location = device.Location;
+        link.Device.RestLine1 = device.RestLine1;
+        link.Device.RestLine2 = device.RestLine2;
+        link.Device.ResetHours = device.ResetHours;
+        link.Device.HighPriority = device.HighPriority;
+        link.Device.HasTask = true;
+        link.ConfigPending = true;
+        Save(link); // saved first, so nothing is lost if the write below fails
+
+        if (link.Config is null)
+            return DeliveryStatus.Waiting; // sent by OnConnectedAsync when it's back in range
+        return await WriteConfigAsync(link);
+    }
+
+    private async Task<DeliveryStatus> WriteConfigAsync(Link link)
+    {
+        ICharacteristic? config = link.Config;
+        if (config is null)
+            return DeliveryStatus.Waiting;
+        try
+        {
+            await config.WriteAsync(Ascii(ProtocolEncoder.EncodeConfig(link.Device)));
+            link.ConfigPending = false;
+            Save(link);
+            return DeliveryStatus.Delivered;
+        }
+        catch (Exception ex)
+        {
+            // Refused by the device, or the connection dropped. Still pending: retried on the next connect.
+            Debug.WriteLine($"[BLE] config to {link.Device.Id}: {ex.Message}");
+            return DeliveryStatus.Failed;
+        }
+    }
+
+    // What's kept in Preferences for each device, as JSON under "device:Checklist-3F2A".
+    // Preferences only stores simple values, so the whole record becomes one string.
+    private sealed record SavedDevice(
+        string Name, string Location, string RestLine1, string RestLine2,
+        int ResetHours, bool HighPriority, int? LastCount, bool ConfigPending, bool HasTask = false);
+
+    private const int DefaultResetHours = 24;
+
+    private static string Key(string id) => $"device:{id}";
+
+    private static void Load(Link link)
+    {
+        Device d = link.Device;
+        d.Name = d.Id;                 // until the caregiver names it in Settings
+        d.ResetHours = DefaultResetHours;
+
+        string json = Preferences.Default.Get(Key(d.Id), "");
+        if (json == "")
+            return; // never saved: keep the defaults
+        try
+        {
+            var saved = JsonSerializer.Deserialize<SavedDevice>(json);
+            if (saved is null)
+                return;
+            d.Name = saved.Name;
+            d.Location = saved.Location;
+            d.RestLine1 = saved.RestLine1;
+            d.RestLine2 = saved.RestLine2;
+            d.ResetHours = saved.ResetHours;
+            d.HighPriority = saved.HighPriority;
+            link.LastCount = saved.LastCount;
+            link.ConfigPending = saved.ConfigPending;
+            d.HasTask = saved.HasTask;
+        }
+        catch (JsonException ex)
+        {
+            // A damaged entry shouldn't stop the app; fall back to the defaults.
+            Debug.WriteLine($"[BLE] saved settings for {d.Id} unreadable: {ex.Message}");
+        }
+    }
+
+    private static void Save(Link link)
+    {
+        Device d = link.Device;
+        SavedDevice saved;
+        lock (link)
+            saved = new SavedDevice(d.Name, d.Location, d.RestLine1, d.RestLine2,
+                d.ResetHours, d.HighPriority, link.LastCount, link.ConfigPending, d.HasTask);
+        Preferences.Default.Set(Key(d.Id), JsonSerializer.Serialize(saved));
     }
 
     // ---------- sending ----------

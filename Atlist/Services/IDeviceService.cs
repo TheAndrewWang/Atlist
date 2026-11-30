@@ -20,6 +20,12 @@ public interface IDeviceService {
     // Disconnect everything (app went to the background).
     Task StopAsync();
 
+    // Save a device's settings (name, location, resting screen, reset hours, high priority) and send
+    // them to it as config. Delivered = the device has them; Waiting = it's out of range and gets them
+    // on its next connect; Failed = the write failed, and it's retried on the next connect.
+    // Throws if the settings break Protocol.md's rules (a bug: the settings screen checks them first).
+    Task<DeliveryStatus> UpdateDeviceAsync(Device device);
+
     // Devices in pair mode that aren't paired yet, as soon as each is found.
     IAsyncEnumerable<Device> ScanAsync(CancellationToken ct);
     // Pair a device that ScanAsync found, then keep it connected like the others.

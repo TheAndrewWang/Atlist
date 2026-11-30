@@ -69,4 +69,9 @@ public partial class DevicesViewModel : ObservableObject
     // because OnAppearing reloads the list.
     [RelayCommand]
     private Task OpenPairAsync() => Shell.Current.GoToAsync("pair");
+
+    // A card's Settings button. The id rides along in the route; the settings view model reads it.
+    [RelayCommand]
+    private Task OpenSettingsAsync(Device device) =>
+        Shell.Current.GoToAsync($"settings?id={Uri.EscapeDataString(device.Id)}");
 }

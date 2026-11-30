@@ -68,6 +68,12 @@ public partial class PairViewModel : ObservableObject
     [RelayCommand]
     public void CancelScan() => _scanCts?.Cancel();
 
+    // After pairing: the device ignores presses until it gets a task (Protocol.md, "Before the
+    // first rest"), so the paired row offers to open its Settings.
+    [RelayCommand]
+    private Task SetUpTaskAsync(PairCandidate row) =>
+        Shell.Current.GoToAsync($"settings?id={Uri.EscapeDataString(row.Device.Id)}");
+
     private bool CanPair() => !IsPairing;
 
     [RelayCommand(CanExecute = nameof(CanPair))]

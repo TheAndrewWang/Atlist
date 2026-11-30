@@ -121,7 +121,7 @@
                                 </controls:LcdPreview.Triggers>
                             </controls:LcdPreview>
 
-                            <!-- Row 3 (connected only): buttons. Not wired yet (steps 4 and 7). -->
+                            <!-- Row 3 (connected only): buttons. Settings is wired (7.1); Send message isn't yet. -->
                             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
                                 <Grid.Triggers>
                                     <DataTrigger TargetType="Grid"
@@ -132,12 +132,34 @@
                                 </Grid.Triggers>
                                 <Button Text="Send message" FontFamily="OpenSansSemibold" CornerRadius="12" />
                                 <Button Grid.Column="1" Text="Settings" FontFamily="OpenSansSemibold"
+                                        Command="{Binding Source={RelativeSource AncestorType={x:Type vm:DevicesViewModel}}, Path=OpenSettingsCommand, x:DataType=vm:DevicesViewModel}"
+                                        CommandParameter="{Binding .}"
                                         CornerRadius="12"
                                         BackgroundColor="Transparent"
                                         TextColor="{StaticResource Primary}"
                                         BorderColor="{StaticResource Primary}"
                                         BorderWidth="2" />
                             </Grid>
+
+                            <!-- No task yet: the device ignores presses until it gets one
+                                 (Protocol.md, "Before the first rest"). Shown in any status. -->
+                            <Border IsVisible="False" Padding="12" StrokeThickness="0"
+                                    StrokeShape="RoundRectangle 12"
+                                    BackgroundColor="{StaticResource ChipOutOfRange}">
+                                <Border.Triggers>
+                                    <DataTrigger TargetType="Border" Binding="{Binding HasTask}" Value="False">
+                                        <Setter Property="IsVisible" Value="True" />
+                                    </DataTrigger>
+                                </Border.Triggers>
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                    <Label Text="No task yet. Set one up so this device responds to presses."
+                                           FontSize="13" TextColor="{StaticResource Ink}" VerticalOptions="Center" />
+                                    <Button Grid.Column="1" Text="Set up task" FontFamily="OpenSansSemibold"
+                                            Command="{Binding Source={RelativeSource AncestorType={x:Type vm:DevicesViewModel}}, Path=OpenSettingsCommand, x:DataType=vm:DevicesViewModel}"
+                                            CommandParameter="{Binding .}"
+                                            CornerRadius="12" Padding="14,6" />
+                                </Grid>
+                            </Border>
 
                             <!-- Out-of-range only: explain the offline queue -->
                             <Label IsVisible="False"

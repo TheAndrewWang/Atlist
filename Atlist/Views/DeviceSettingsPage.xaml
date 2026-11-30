@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:Atlist.ViewModels"
+             xmlns:controls="clr-namespace:Atlist.Controls"
+             x:Class="Atlist.Views.DeviceSettingsPage"
+             x:DataType="vm:DeviceSettingsViewModel"
+             Title="{Binding Name}">
+
+    <ContentPage.Resources>
+        <Style x:Key="FieldLabel" TargetType="Label">
+            <Setter Property="FontFamily" Value="OpenSansSemibold" />
+            <Setter Property="TextColor" Value="{StaticResource Ink}" />
+        </Style>
+        <Style x:Key="Counter" TargetType="Label">
+            <Setter Property="TextColor" Value="{StaticResource Gray600}" />
+            <Setter Property="HorizontalOptions" Value="End" />
+        </Style>
+        <Style x:Key="ErrorText" TargetType="Label">
+            <Setter Property="TextColor" Value="{StaticResource Error}" />
+            <Setter Property="FontSize" Value="13" />
+        </Style>
+        <Style x:Key="Card" TargetType="Border">
+            <Setter Property="BackgroundColor" Value="{StaticResource CardBackground}" />
+            <Setter Property="Stroke" Value="{StaticResource CardBorder}" />
+            <Setter Property="StrokeThickness" Value="1" />
+            <Setter Property="StrokeShape" Value="RoundRectangle 16" />
+            <Setter Property="Padding" Value="16" />
+        </Style>
+    </ContentPage.Resources>
+
+    <ScrollView>
+        <VerticalStackLayout Padding="16,16,16,24" Spacing="8">
+
+            <!-- Name: sent to the device as config, so Protocol.md's text rules apply -->
+            <Grid ColumnDefinitions="*,Auto">
+                <Label Text="Name" Style="{StaticResource FieldLabel}" />
+                <Label Grid.Column="1" Text="{Binding NameCounter}" Style="{StaticResource Counter}" />
+            </Grid>
+            <Border BackgroundColor="{StaticResource CardBackground}" Stroke="{StaticResource CardBorder}"
+                    StrokeThickness="2" StrokeShape="RoundRectangle 10" Padding="10,0">
+                <Border.Triggers>
+                    <DataTrigger TargetType="Border" Binding="{Binding HasNameError}" Value="True">
+                        <Setter Property="Stroke" Value="{StaticResource Error}" />
+                    </DataTrigger>
+                </Border.Triggers>
+                <Entry Text="{Binding Name}" MaxLength="16" Placeholder="Take Meds"
+                       TextColor="{StaticResource Ink}" />
+            </Border>
+            <Label Text="{Binding NameError}" IsVisible="{Binding HasNameError}" Style="{StaticResource ErrorText}" />
+
+            <!-- Location: only shown in the app, never sent to the device -->
+            <Label Text="Location" Style="{StaticResource FieldLabel}" Margin="0,8,0,0" />
+            <Border BackgroundColor="{StaticResource CardBackground}" Stroke="{StaticResource CardBorder}"
+                    StrokeThickness="2" StrokeShape="RoundRectangle 10" Padding="10,0">
+                <Entry Text="{Binding Location}" MaxLength="30" Placeholder="Kitchen counter"
+                       TextColor="{StaticResource Ink}" />
+            </Border>
+
+            <!-- Resting screen, with the same live preview as Send -->
+            <Label Text="Resting screen (shown between messages)" Style="{StaticResource FieldLabel}" Margin="0,16,0,0" />
+            <controls:LcdPreview Line1="{Binding RestLine1}" Line2="{Binding RestLine2}" />
+
+            <Grid ColumnDefinitions="*,Auto" Margin="0,4,0,0">
+                <Label Text="Top line" Style="{StaticResource FieldLabel}" />
+                <Label Grid.Column="1" Text="{Binding RestLine1Counter}" Style="{StaticResource Counter}" />
+            </Grid>
+            <Border BackgroundColor="{StaticResource CardBackground}" Stroke="{StaticResource CardBorder}"
+                    StrokeThickness="2" StrokeShape="RoundRectangle 10" Padding="10,0">
+                <Border.Triggers>
+                    <DataTrigger TargetType="Border" Binding="{Binding HasRestLine1Error}" Value="True">
+                        <Setter Property="Stroke" Value="{StaticResource Error}" />
+                    </DataTrigger>
+                </Border.Triggers>
+                <Entry Text="{Binding RestLine1}" MaxLength="16" Placeholder="TAKE MEDS"
+                       TextColor="{StaticResource Ink}" />
+            </Border>
+            <Label Text="{Binding RestLine1Error}" IsVisible="{Binding HasRestLine1Error}" Style="{StaticResource ErrorText}" />
+
+            <Grid ColumnDefinitions="*,Auto" Margin="0,4,0,0">
+                <Label Text="Bottom line" Style="{StaticResource FieldLabel}" />
+                <Label Grid.Column="1" Text="{Binding RestLine2Counter}" Style="{StaticResource Counter}" />
+            </Grid>
+            <Border BackgroundColor="{StaticResource CardBackground}" Stroke="{StaticResource CardBorder}"
+                    StrokeThickness="2" StrokeShape="RoundRectangle 10" Padding="10,0">
+                <Border.Triggers>
+                    <DataTrigger TargetType="Border" Binding="{Binding HasRestLine2Error}" Value="True">
+                        <Setter Property="Stroke" Value="{StaticResource Error}" />
+                    </DataTrigger>
+                </Border.Triggers>
+                <Entry Text="{Binding RestLine2}" MaxLength="16" Placeholder="Due 8:00 AM"
+                       TextColor="{StaticResource Ink}" />
+            </Border>
+            <Label Text="{Binding RestLine2Error}" IsVisible="{Binding HasRestLine2Error}" Style="{StaticResource ErrorText}" />
+
+            <!-- Reset cycle: 1-168 hours (Protocol.md), with - / + buttons like Design.pdf -->
+            <Border Style="{StaticResource Card}" Margin="0,16,0,0">
+                <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
+                    <VerticalStackLayout VerticalOptions="Center">
+                        <Label Text="Reset cycle" Style="{StaticResource FieldLabel}" />
+                        <Label Text="Check-off clears after this long" FontSize="13" TextColor="{StaticResource Gray600}" />
+                    </VerticalStackLayout>
+                    <Button Grid.Column="1" Text="−" Command="{Binding DecreaseResetCommand}"
+                            WidthRequest="44" HeightRequest="44" Padding="0" CornerRadius="22" FontSize="20" />
+                    <Label Grid.Column="2" Text="{Binding ResetText}" WidthRequest="56"
+                           HorizontalTextAlignment="Center" VerticalOptions="Center"
+                           FontFamily="OpenSansSemibold" TextColor="{StaticResource Ink}" />
+                    <Button Grid.Column="3" Text="+" Command="{Binding IncreaseResetCommand}"
+                            WidthRequest="44" HeightRequest="44" Padding="0" CornerRadius="22" FontSize="20" />
+                </Grid>
+            </Border>
+
+            <!-- High priority -->
+            <Border Style="{StaticResource Card}">
+                <Grid ColumnDefinitions="*,Auto">
+                    <VerticalStackLayout VerticalOptions="Center">
+                        <Label Text="High priority" Style="{StaticResource FieldLabel}" />
+                        <Label Text="Beep when a reminder comes due" FontSize="13" TextColor="{StaticResource Gray600}" />
+                    </VerticalStackLayout>
+                    <Switch Grid.Column="1" IsToggled="{Binding HighPriority}" OnColor="{StaticResource Primary}" />
+                </Grid>
+            </Border>
+
+            <Button Text="Save" Command="{Binding SaveCommand}" Margin="0,16,0,0"
+                    FontFamily="OpenSansSemibold" CornerRadius="12" HeightRequest="50" />
+            <Label Text="{Binding StatusMessage}" FontSize="14" TextColor="{StaticResource Gray600}"
+                   HorizontalTextAlignment="Center" />
+
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentPage>
