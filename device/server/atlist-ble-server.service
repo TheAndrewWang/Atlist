@@ -1,0 +1,26 @@
+[Unit]
+Description=Atlist BLE server (UNO Q Linux side)
+Documentation=https://github.com/TheAndrewWang/Atlist
+# BlueZ runs the BLE server; arduino-router carries the Bridge RPC the sketch
+# answers. We retry the router socket every 3 s in code, so this is best-effort
+# ordering (start after them), not a hard requirement.
+After=bluetooth.service arduino-router.service
+Wants=bluetooth.service
+
+[Service]
+Type=simple
+# Run as the checkout's owner, not root, so BlueZ and the Bridge see the same
+# user (and groups, e.g. netdev) as when you run it by hand. install-service.sh
+# fills these in from the current checkout; don't hand-edit the installed copy.
+User=@USER@
+WorkingDirectory=@WORKDIR@
+# The host venv that has bless/dbus-next/msgpack (requirements.txt). App Lab's
+# container Python does NOT have them, so the server can't run as an App Lab app.
+ExecStart=@PYTHON@ @WORKDIR@/ble_server.py --bridge real
+# Keep the checklist alive: restart on crash and on clean exit. An explicit
+# `systemctl stop` still stops it (that's not a failure).
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

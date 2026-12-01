@@ -103,6 +103,9 @@ It's the device's Bluetooth side. The UNO Q's Bluetooth is on its Linux side, no
 
 ### [ ] 9. Run on boot
 - **Build:** start the server on power-up and restart it if it crashes, using App Lab's own mechanism or a systemd service.
+  - **Chosen: a systemd *system* service**, not an App Lab app. The server runs on the host venv (`~/atlist-venv`) because `bless`/`dbus-next` aren't in App Lab's container Python, and it needs BlueZ + the world-writable `arduino-router.sock` on the host. A system service also satisfies "without anyone logging in" (a `--user` service would need lingering).
+  - Files: `device/server/atlist-ble-server.service` (unit template, `@USER@`/`@WORKDIR@`/`@PYTHON@` placeholders) and `device/server/install-service.sh` (fills them from the current checkout + venv, installs to `/etc/systemd/system`, `enable --now`). Ordered `After=bluetooth.service arduino-router.service`; `Restart=always`, `RestartSec=3`.
+  - Run on the board: `sudo ./install-service.sh` (needs a real terminal for `sudo`). Logs: `journalctl -u atlist-ble-server -f`.
 - **Checkpoint:** unplug the UNO Q and plug it back in. It advertises without anyone logging in.
 
 ### [ ] 10. Schedule (waits until the team adds the schedule section to Protocol.md)
@@ -112,6 +115,13 @@ It's the device's Bluetooth side. The UNO Q's Bluetooth is on its Linux side, no
 ## Progress log
 
 Newest entry first. At the end of each session, write what you finished, what's half-done, and the next action.
+
+- **2026-12-01: Step 9 (run on boot) coded as a systemd service; NOT installed/checkpointed.**
+  - **What:** `device/server/atlist-ble-server.service` (a system unit template) + `device/server/install-service.sh`. The script reads the checkout's owner and `~/atlist-venv` (override `ATLIST_VENV`), substitutes the `@USER@`/`@WORKDIR@`/`@PYTHON@` placeholders, installs to `/etc/systemd/system/`, `daemon-reload`, `enable --now`. Unit: `Type=simple`, runs as the checkout owner (not root, so BlueZ/Bridge see the same user + `netdev` group as a hand-run), `ExecStart=<venv>/python ble_server.py --bridge real`, `After=bluetooth.service arduino-router.service`, `Wants=bluetooth.service`, `Restart=always`/`RestartSec=3`, `WantedBy=multi-user.target`.
+  - **Why systemd, not App Lab:** the server runs on the *host* venv — `bless`/`dbus-next` aren't in App Lab's container Python — and needs host BlueZ + `arduino-router.sock`. A *system* service also covers "without anyone logging in" (a `--user` service would need `enable-linger`).
+  - **Verified:** the filled-in unit passes `systemd-analyze verify` (no errors). Confirmed on this board that `arduino-router.service` + `bluetooth.service` exist and are active, the router socket is live, and the venv imports `bless`/`dbus-next`/`msgpack`.
+  - **NOT done:** not installed/enabled here — `install-service.sh` needs `sudo` (can't go through Claude Code's `!` mode). The **checkpoint** (power-cycle → advertises with no login) needs the board in a real terminal. **Step 9 checkbox left unticked** until that passes. Nothing committed/pushed this session.
+  - **Next:** on the board, `sudo device/server/install-service.sh`, then power-cycle for the step 9 checkpoint. Still outstanding from before: the step 7 **and** step 8 on-board checkpoints, and the push/PR decision for step 8 vs M1 PR #10.
 
 - **2026-11-30 (later still): Step 8 (reset cycles) coded + unit-tested; committed locally, NOT pushed.**
   - **What:** every `config.reset_hours` from the last reset, the server fires `bridge.clear_done()` and re-anchors. `State` gains a persisted `last_reset` (system-time epoch) so a reboot resumes the cycle instead of repeating or losing it. New pure helper `reset_is_due(state, now)` and `State.with_reset(now)` in `state.py`; `ble_server.py` anchors on the first `config` write (and on startup for a `state.json` written before step 8), and calls `_maybe_reset()` once a second from the main loop. The anchor is saved **before** `clear_done` runs; if the save fails it skips that tick and retries.
