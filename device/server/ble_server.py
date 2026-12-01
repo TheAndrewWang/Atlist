@@ -54,6 +54,7 @@ _bless_char.transform_flags_with_permissions = _authenticated_flags
 
 from bridge import Bridge, FakeBridge, RealBridge
 from pairing import PairMode
+from rest_sync import keep_rest_synced
 from protocol import (
     MAX_REMINDERS,
     Clock,
@@ -195,6 +196,14 @@ def on_write(characteristic: BlessGATTCharacteristic, value: bytearray) -> None:
         _run(bridge.rest(parsed.rest1, parsed.rest2))
     elif isinstance(parsed, Clock):
         logger.info(f"Local now: {state.local_now():%Y-%m-%d %H:%M:%S %z}")
+
+
+def _rest_lines() -> tuple[str, str]:
+    """The resting screen: the last config's, or the default before any config
+    (an unconfigured device still needs a rest, or its button stays dead)."""
+    if state.config is not None:
+        return state.config.rest1, state.config.rest2
+    return "Atlist", "No task loaded"
 
 
 def _commit(name: str, new_state: State) -> None:
@@ -341,13 +350,14 @@ async def main(use_real_bridge: bool) -> None:
                 state = anchored
             except OSError as e:
                 logger.error(f"Couldn't anchor reset cycle: {e!r}")
-        _run(bridge.rest(state.config.rest1, state.config.rest2))
     else:
-        # Protocol.md "Before the first rest": the sketch ignores presses until
-        # Python sends a rest, so send a default even on an unconfigured device
-        # (otherwise the button is dead until the app writes config).
         logger.info("No config in state.json yet; sending default rest")
-        _run(bridge.rest("Atlist", "No task loaded"))
+
+    # Protocol.md "Before the first rest": the sketch ignores presses until it
+    # gets a rest, and forgets it whenever it restarts. Keep re-sending it
+    # (rest_sync.py) instead of sending it once, which failed when the server
+    # started before the sketch at boot.
+    rest_task = loop.create_task(keep_rest_synced(bridge.rest, _rest_lines))
 
     name = device_name(bluetooth_address())
     server = BlessServer(name=name, loop=loop)
@@ -405,6 +415,7 @@ async def main(use_real_bridge: bool) -> None:
             _maybe_fire_schedule(now)
     finally:
         # Runs on Ctrl+C too, so BlueZ is left clean.
+        rest_task.cancel()
         if pairing is not None:
             await pairing.close()
         await server.stop()

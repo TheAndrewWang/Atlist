@@ -119,6 +119,13 @@ It's the device's Bluetooth side. The UNO Q's Bluetooth is on its Linux side, no
 
 Newest entry first. At the end of each session, write what you finished, what's half-done, and the next action.
 
+- **2026-11-30 (Andrew + Claude, later): resting screen re-sent until the sketch answers.**
+  - Seen after setting up run-on-boot: the LCD stayed on `Atlist Ready` / `No task loaded` and the button did nothing. The server sent `rest` once at startup; if the sketch wasn't running yet (or App Lab re-flashed it afterwards), that call failed and was never retried.
+  - New `rest_sync.py`: `keep_rest_synced()` retries `rest` every 3 s until it succeeds, then re-sends it every 60 s to catch a sketch restart. It reads the current config each time. `ble_server.main` runs it as a task instead of the one-shot `_run(bridge.rest(...))`. Config writes still send `rest` right away.
+  - New `test_rest_sync.py` (5 tests). All 134 server tests pass. **Not run on the board yet.**
+  - Still unexplained: the 3 s hold did nothing either. That points at the server not running or not connected to arduino-router at the time; check `journalctl -u atlist-ble-server`.
+  - **Next:** pull onto the board, `sudo systemctl restart atlist-ble-server`, power-cycle, and check the LCD shows the resting screen within a few seconds of the sketch starting, and that a hold logs `Pair mode: pairable`.
+
 - **2026-11-30 (Andrew + Claude): fix for the LCD staying on PAIR MODE after pairing.**
   - Seen on Andrew's Pixel 10: pairing worked and writes were accepted, but the LCD kept showing `PAIR MODE` and the passkey until the sketch restarted (the sketch holds messages until `pair_end`). `pairing.py` only called `pair_end` when `Paired` went true *during* the 2-minute window, so a phone the board already knew (`Paired` doesn't change) or a pairing after the window timed out never cleared the LCD.
   - Fix in `pairing.py`: pair mode also ends on `Bonded` going true, and on the first accepted write after a passkey was shown (`PairMode.on_write()`, called from `ble_server.on_write`). A passkey shown outside the window starts its own 60 s timer that calls `pair_end`. `_exit` now runs if either pairable or the passkey screen is still on, and only touches the adapter if it was pairable.
