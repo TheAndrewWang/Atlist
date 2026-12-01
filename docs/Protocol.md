@@ -20,6 +20,7 @@ UUID: `101ef69f-fe23-4d35-8a19-caa905720000`
 | press   | 101ef69f-fe23-4d35-8a19-caa905720002 | device → phone | `count` |
 | clock   | 101ef69f-fe23-4d35-8a19-caa905720003 | phone → device | `epoch\|offset` |
 | config  | 101ef69f-fe23-4d35-8a19-caa905720004 | phone → device | `name\|rest1\|rest2\|resetHours\|highPriority` |
+| schedule| 101ef69f-fe23-4d35-8a19-caa905720005 | phone → device | `clear`, `add\|…`, or `commit` |
 
 ## Payloads
 
@@ -76,6 +77,43 @@ Sends the device's settings from the Settings screen.
 | `highPriority` | Beep when a reminder comes due | `0` = off, `1` = on |
 
 Example: `Take Meds|TAKE MEDS|Due 8:00 AM|12|1`
+
+### schedule (write)
+
+Sends the device's reminder list. The device fires each reminder on local time by
+calling the sketch's `show`, exactly as if the phone had sent a `message`. The device
+owns the schedule because it has the clock and storage; the app is only connected while
+it's open.
+
+The app replaces the whole schedule atomically. It writes, in order:
+
+1. `clear` — start a new, empty draft; the live schedule keeps running.
+2. one `add` per reminder.
+3. `commit` — replace the live schedule with the draft and save it.
+
+The draft is held in memory until `commit`, so a dropped connection mid-sync leaves the
+old schedule live, never a partial one. `clear` then `commit` with no `add`s means "no
+reminders".
+
+The `add` fields:
+
+| Field   | Meaning                      | Values |
+|---------|------------------------------|--------|
+| `time`  | Local time it fires, 24-hour | `HH:MM`, `00:00`–`23:59` |
+| `days`  | Days it fires, Monday first  | exactly 7 of `0`/`1` (`1111111` = every day, `1111100` = weekdays) |
+| `line1` | Top LCD row                  | 0–16 characters |
+| `line2` | Bottom LCD row               | 0–16 characters |
+| `beep`  | Beep when it fires           | `0` or `1` |
+| `hold`  | Keep on screen               | `0`, `1`, `2`, same as `message` |
+
+Example: `add|08:00|1111111|TAKE MEDS|With breakfast|1|0`
+
+Schedule rules (on top of the general Rules below):
+- At most **20** reminders per device; an `add` past that is rejected.
+- An `add` or `commit` with no open `clear` is rejected.
+- Reminders use **local** time, from the last `clock` write's `offset`. Until a `clock`
+  has arrived, reminders don't fire.
+- No catch-up: a reminder isn't replayed for a time that passed while the device was off.
 
 ## Rules
 
@@ -139,5 +177,6 @@ Rules:
 ## Future contract changes
 
 Agree these with all three tracks before anyone builds them:
-- **Schedule:** a characteristic to send the reminder list (time, lines, beep, hold) to the device. Design.pdf says the schedule is "Saved on each device".
 - **Status:** a way for the app to read whether the current task is done, and when the device last reset.
+
+(**Schedule** was agreed on 2026-12-01 and moved into the `schedule` characteristic above.)

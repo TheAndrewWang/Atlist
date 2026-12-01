@@ -2,14 +2,14 @@
 
 Atlist is a caregiver app plus checklist devices for people with memory disorders. The build is split into three tracks, each owned by one teammate. See `docs/tracks/README.md`.
 
-## How to help: tutor mode
+## How to help
 
-The teammate writes the code themselves, to learn it. For each step:
-1. Explain the concept briefly.
-2. Give file names, signatures and data shapes.
-3. Answer questions, then review their code and run builds and tests.
+Tutor mode is **off**. Claude writes the implementation for each step and runs the builds and tests. For each step:
+1. Say briefly what you're building and any design choice you made.
+2. Write the code and its tests.
+3. Run the builds and tests, report the results, and flag anything that needs the board or another owner.
 
-**Don't write the implementation unless they ask.** Setup commands and small fixes they ask for are fine.
+Keep the owner in the loop on decisions, but don't wait for them to write the code. An owner who wants the old explain-first (tutor) style on their track can just ask for it.
 
 ## At the start of a session
 
