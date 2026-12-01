@@ -8,8 +8,15 @@
   3. The phone starts pairing. BlueZ (capability "DisplayOnly") generates a
      6-digit passkey and calls our agent's `DisplayPasskey`, which we forward to
      the sketch's LCD via `bridge.pair_show(passkey)`.
-  4. On a successful pair (a Device1's `Paired` goes true) or after the 2
-     minutes, we call `bridge.pair_end()` and stop being pairable.
+  4. On a successful pair or after the 2 minutes, we call `bridge.pair_end()`
+     and stop being pairable. "Successful pair" is any of: a Device1's `Paired`
+     or `Bonded` going true, or the first write from a phone after a passkey
+     was shown (writes need an authenticated link, so pairing must have
+     worked). `Paired` alone isn't enough: a phone the board already knew
+     re-pairs without `Paired` changing.
+  5. Whenever a passkey is on the LCD, a timer clears it. Without this, a
+     pairing that starts after the 2-minute window (the agent is still
+     registered) would leave PAIR MODE on the LCD until the sketch restarts.
 
 Everything here runs on the asyncio loop, same as the rest of the server. The
 agent methods return immediately (they only schedule the Bridge call as a task),
@@ -34,6 +41,7 @@ BLUEZ = "org.bluez"
 AGENT_PATH = "/com/atlist/agent"
 CAPABILITY = "DisplayOnly"   # BlueZ generates the passkey; we only display it.
 PAIR_SECONDS = 120           # Protocol.md: pair mode lasts 2 minutes.
+PASSKEY_SECONDS = 60         # A passkey shown outside pair mode is cleared after this.
 
 DEVICE_IFACE = "org.bluez.Device1"
 PROPS_IFACE = "org.freedesktop.DBus.Properties"
@@ -109,7 +117,8 @@ class PairMode:
         self._bridge = bridge
         self._adapter_name = adapter
         self._loop = asyncio.get_running_loop()
-        self._pairing = False
+        self._pairing = False         # adapter is pairable + discoverable
+        self._passkey_shown = False   # LCD shows PAIR MODE (pair_show sent, no pair_end yet)
         self._timeout_task: asyncio.Task | None = None
         self._bus: MessageBus | None = None
         self._adapter = None          # org.bluez.Adapter1 proxy interface
@@ -159,7 +168,7 @@ class PairMode:
 
     async def close(self) -> None:
         try:
-            if self._pairing:
+            if self._pairing or self._passkey_shown:
                 await self._exit("shutdown")
             if self._bus is not None:
                 manager = await self._interface("/org/bluez", "org.bluez.AgentManager1")
@@ -193,35 +202,64 @@ class PairMode:
             self._pairing = False
             return
         logger.info("Pair mode: pairable + discoverable for %d s", PAIR_SECONDS)
-        self._timeout_task = self._loop.create_task(self._run_timeout())
+        self._start_timer(PAIR_SECONDS)
 
-    async def _run_timeout(self) -> None:
+    def _start_timer(self, seconds: float) -> None:
+        if self._timeout_task is not None:
+            self._timeout_task.cancel()
+        self._timeout_task = self._loop.create_task(self._run_timeout(seconds))
+
+    async def _run_timeout(self, seconds: float) -> None:
         try:
-            await asyncio.sleep(PAIR_SECONDS)
+            await asyncio.sleep(seconds)
         except asyncio.CancelledError:
             return
+        self._timeout_task = None  # finished; don't let _exit cancel ourselves
         logger.info("Pair mode timed out")
         await self._exit("timeout")
 
     async def _exit(self, reason: str) -> None:
-        if not self._pairing:
+        """Leave pair mode: stop being pairable and clear the LCD.
+
+        Runs if either is still on, so a passkey shown after the window
+        closed is cleared too.
+        """
+        was_pairing, was_shown = self._pairing, self._passkey_shown
+        if not was_pairing and not was_shown:
             return
         self._pairing = False
+        self._passkey_shown = False
         if self._timeout_task is not None:
             self._timeout_task.cancel()
             self._timeout_task = None
-        try:
-            await self._adapter.set_pairable(False)
-            await self._adapter.set_discoverable(False)
-        except DBusError as e:
-            logger.warning("Couldn't clear pairable/discoverable: %s", e)
+        if was_pairing:
+            try:
+                await self._adapter.set_pairable(False)
+                await self._adapter.set_discoverable(False)
+            except DBusError as e:
+                logger.warning("Couldn't clear pairable/discoverable: %s", e)
         logger.info("Pair mode ended (%s)", reason)
         self._loop.create_task(self._bridge.pair_end())
+
+    def on_write(self) -> None:
+        """ble_server calls this after any accepted phone write.
+
+        Writes need an authenticated link, so a write while the passkey is
+        on the LCD means pairing worked, even if BlueZ never sent a
+        Paired/Bonded change we could see.
+        """
+        if self._passkey_shown:
+            self._loop.create_task(self._exit("first write"))
 
     # --- callbacks from the agent -----------------------------------------
 
     def _show_passkey(self, code: str) -> None:
         logger.info("Passkey %s -> LCD via pair_show", code)
+        self._passkey_shown = True
+        if not self._pairing:
+            # Outside the 2-minute window (it already timed out, or the phone
+            # started pairing on its own): nothing else would clear the LCD.
+            self._start_timer(PASSKEY_SECONDS)
         self._loop.create_task(self._bridge.pair_show(code))
 
     def _cancelled(self) -> None:
@@ -233,9 +271,20 @@ class PairMode:
         if DEVICE_IFACE not in interfaces:
             return
         self._loop.create_task(self._watch_device(path))
-        paired = interfaces[DEVICE_IFACE].get("Paired")
-        if paired is not None and paired.value and self._pairing:
+        if self._is_paired(interfaces[DEVICE_IFACE]) and self._in_pair_mode():
             self._loop.create_task(self._exit("paired"))
+
+    @staticmethod
+    def _is_paired(props: dict) -> bool:
+        """True if `Paired` or `Bonded` is (or just became) true."""
+        for key in ("Paired", "Bonded"):
+            value = props.get(key)
+            if value is not None and value.value:
+                return True
+        return False
+
+    def _in_pair_mode(self) -> bool:
+        return self._pairing or self._passkey_shown
 
     async def _watch_device(self, path: str) -> None:
         if path in self._watched:
@@ -259,8 +308,7 @@ class PairMode:
         def on_changed(iface: str, changed: dict, invalidated: list) -> None:
             if iface != DEVICE_IFACE:
                 return
-            paired = changed.get("Paired")
-            if paired is not None and paired.value and self._pairing:
+            if self._is_paired(changed) and self._in_pair_mode():
                 logger.info("Device %s paired", path)
                 self._loop.create_task(self._exit("paired"))
 

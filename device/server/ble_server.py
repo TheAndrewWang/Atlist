@@ -102,6 +102,7 @@ logger = logging.getLogger(__name__)
 # bridge and the loop through these.
 bridge: Bridge | None = None
 loop: asyncio.AbstractEventLoop | None = None
+pairing: PairMode | None = None
 state: State = State()
 
 # Strong references to running bridge tasks, so they aren't garbage
@@ -183,6 +184,10 @@ def on_write(characteristic: BlessGATTCharacteristic, value: bytearray) -> None:
 
     characteristic.value = value
     print(f"Write {name}: {parsed}", flush=True)
+
+    # An accepted write means the phone is paired, so pair mode can end.
+    if pairing is not None:
+        pairing.on_write()
 
     if isinstance(parsed, Message):
         _run(bridge.show(parsed.line1, parsed.line2, parsed.beep, parsed.hold))
@@ -319,7 +324,7 @@ def notify_press(server: BlessServer, count: int) -> None:
 
 
 async def main(use_real_bridge: bool) -> None:
-    global bridge, loop, state
+    global bridge, loop, state, pairing
     loop = asyncio.get_running_loop()
     bridge = RealBridge() if use_real_bridge else FakeBridge()
     logger.info(f"Using {type(bridge).__name__}")
