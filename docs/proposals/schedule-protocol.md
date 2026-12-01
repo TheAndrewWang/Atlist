@@ -1,10 +1,9 @@
 # Proposal: schedule characteristic
 
-**Status:** proposed by the app track (Andrew), 2026-11-30; refined by the BLE-server
-track (Kevin), 2026-12-01. **Not agreed yet.** All three owners (app, BLE server,
-firmware) must agree before this moves into `docs/Protocol.md`. Until then the app's
-Schedule screen is built against this draft, and the app copes with devices that don't
-have the characteristic yet.
+**Status: AGREED by all three owners, 2026-12-01.** The contract now lives in the
+`schedule` characteristic in `docs/Protocol.md`; this file is kept as the rationale and
+the decision record. History: proposed by the app track (Andrew) 2026-11-30, refined by
+the BLE-server track (Kevin) 2026-12-01 (staged `commit`), app owner signed off 2026-12-01.
 
 ## Why
 
