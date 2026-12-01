@@ -22,6 +22,36 @@ from bless import (
 )
 from dbus_next.errors import DBusError
 
+# Force authenticated (passkey) pairing.
+#
+# bless 0.3.0 maps *_encryption_required to BlueZ's UNauthenticated flags
+# ("encrypt-read"/"encrypt-write"), which a "Just Works" pairing already
+# satisfies - so the phone bonds with no passkey and our DisplayOnly agent is
+# never asked to display one. Protocol.md's Pairing rules need the 6-digit
+# passkey (MITM protection), so we swap in the authenticated flags
+# ("encrypt-authenticated-read"/"-write"), which make BlueZ demand passkey
+# entry. bless has no public API for these, so we replace the private flag
+# transform; it must run before add_new_characteristic builds the D-Bus objects.
+import bless.backends.bluezdbus.characteristic as _bless_char
+from bless.backends.bluezdbus.dbus.characteristic import Flags as _BlueZFlags
+
+
+def _authenticated_flags(flag, permissions):
+    if (
+        flag == _BlueZFlags.READ
+        and GATTAttributePermissions.read_encryption_required in permissions
+    ):
+        return _BlueZFlags.ENCRYPT_AUTHENTICATED_READ
+    if (
+        flag == _BlueZFlags.WRITE
+        and GATTAttributePermissions.write_encryption_required in permissions
+    ):
+        return _BlueZFlags.ENCRYPT_AUTHENTICATED_WRITE
+    return flag
+
+
+_bless_char.transform_flags_with_permissions = _authenticated_flags
+
 from bridge import Bridge, FakeBridge, RealBridge
 from pairing import PairMode
 from protocol import (
@@ -322,8 +352,9 @@ async def main(use_real_bridge: bool) -> None:
     await server.add_new_service(SERVICE_UUID)
 
     # Phone -> device: write only. Protocol.md Pairing: every characteristic
-    # needs an encrypted (paired) link, so an unpaired phone can't write.
-    # bless maps write_encryption_required to BlueZ's "encrypt-write" flag.
+    # needs an authenticated (passkey-paired) link, so an unpaired phone can't
+    # write. write_encryption_required -> BlueZ "encrypt-authenticated-write"
+    # via the _authenticated_flags patch above.
     for uuid in (MESSAGE_UUID, CLOCK_UUID, CONFIG_UUID, SCHEDULE_UUID):
         await server.add_new_characteristic(
             SERVICE_UUID,
@@ -335,7 +366,8 @@ async def main(use_real_bridge: bool) -> None:
         )
 
     # Device -> phone: read + notify, starting at "0". Reading also needs an
-    # encrypted link (read_encryption_required -> BlueZ "encrypt-read").
+    # authenticated link (read_encryption_required ->
+    # BlueZ "encrypt-authenticated-read" via the patch above).
     await server.add_new_characteristic(
         SERVICE_UUID,
         PRESS_UUID,
