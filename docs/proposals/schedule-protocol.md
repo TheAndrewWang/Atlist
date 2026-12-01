@@ -120,6 +120,11 @@ The app also validates before sending, so the caregiver sees what's wrong.
 
 ## Decisions / open questions
 
+- **Sync model — DECIDED (server track, 2026-12-01): staged `clear` / `add` / `commit`.**
+  The device stages writes and swaps them in atomically on `commit`, so a dropped sync
+  can't leave a partial schedule live (see "What changed" and "Replacing a schedule").
+  **Cross-track dependency:** the app must add the final `commit` to its sync (one line);
+  needs the **app owner's** sign-off since it changes the app side.
 - **20 reminders per device:** kept. A single-task checklist device with daily reminders
   won't need more, and it bounds `state.json`. Revisit if a real caregiver hits it.
 - **Per-reminder "done" back to the app:** deferred to the **Status** future-contract
