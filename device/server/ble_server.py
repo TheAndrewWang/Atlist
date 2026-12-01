@@ -1,7 +1,8 @@
-"""Atlist BLE server: the checklist device's Bluetooth side (steps 1-6).
+"""Atlist BLE server: the checklist device's Bluetooth side (steps 1-10).
 
 Advertises, validates writes, forwards them to the sketch over Bridge,
-notifies presses, and keeps clock and config in state.json.
+notifies presses, keeps clock, config and schedule in state.json, and fires
+scheduled reminders on local time.
 
 Runs on the UNO Q's Linux side. See docs/Protocol.md for the contract.
 """
@@ -24,16 +25,20 @@ from dbus_next.errors import DBusError
 from bridge import Bridge, FakeBridge, RealBridge
 from pairing import PairMode
 from protocol import (
+    MAX_REMINDERS,
     Clock,
     Config,
     Message,
     ProtocolError,
+    Reminder,
+    ScheduleOp,
     encode_press,
     parse_clock,
     parse_config,
     parse_message,
+    parse_schedule,
 )
-from state import State, load_state, reset_is_due, save_state
+from state import State, load_state, reminders_due_at, reset_is_due, save_state
 
 # UUIDs from docs/Protocol.md
 SERVICE_UUID = "101ef69f-fe23-4d35-8a19-caa905720000"
@@ -41,6 +46,7 @@ MESSAGE_UUID = "101ef69f-fe23-4d35-8a19-caa905720001"
 PRESS_UUID = "101ef69f-fe23-4d35-8a19-caa905720002"
 CLOCK_UUID = "101ef69f-fe23-4d35-8a19-caa905720003"
 CONFIG_UUID = "101ef69f-fe23-4d35-8a19-caa905720004"
+SCHEDULE_UUID = "101ef69f-fe23-4d35-8a19-caa905720005"
 
 # For printing, so the log says "message" instead of a long UUID.
 NAMES = {
@@ -48,6 +54,7 @@ NAMES = {
     PRESS_UUID: "press",
     CLOCK_UUID: "clock",
     CONFIG_UUID: "config",
+    SCHEDULE_UUID: "schedule",
 }
 
 # Which parser checks each writable characteristic.
@@ -55,6 +62,7 @@ PARSERS = {
     MESSAGE_UUID: parse_message,
     CLOCK_UUID: parse_clock,
     CONFIG_UUID: parse_config,
+    SCHEDULE_UUID: parse_schedule,
 }
 
 logging.basicConfig(level=logging.INFO)
@@ -69,6 +77,15 @@ state: State = State()
 # Strong references to running bridge tasks, so they aren't garbage
 # collected before they finish. Each removes itself when done.
 _tasks: set[asyncio.Task] = set()
+
+# Step 10 schedule. The in-progress draft (None = none open) is memory-only,
+# so a dropped sync can never leave a partial schedule live; only `commit`
+# lands it in `state.schedule`. `_last_fire_minute` is the local
+# (year, month, day, hour, minute) we last stepped past, so each reminder
+# fires at most once per minute and a minute that passed while we were down
+# isn't replayed (no catch-up). Both are process-local, reset on restart.
+_draft: list[Reminder] | None = None
+_last_fire_minute: tuple | None = None
 
 
 def bluetooth_address() -> str:
@@ -129,6 +146,10 @@ def on_write(characteristic: BlessGATTCharacteristic, value: bytearray) -> None:
         if new.last_reset is None:  # first config starts the reset cycle now
             new = new.with_reset()
         _commit(name, new)
+    elif isinstance(parsed, ScheduleOp):
+        # May raise org.bluez.Error.Failed for the stateful rules (no open
+        # draft, or the cap), before the write is acknowledged below.
+        _apply_schedule(name, parsed)
 
     characteristic.value = value
     print(f"Write {name}: {parsed}", flush=True)
@@ -201,6 +222,57 @@ def _maybe_reset(now: float | None = None) -> None:
     _run(bridge.clear_done())
 
 
+def _apply_schedule(name: str, op: ScheduleOp) -> None:
+    """Run one schedule write against the in-progress draft (step 10).
+
+    `clear` opens an empty draft, `add` appends to it, `commit` swaps the draft
+    into the live schedule and persists it. The stateful rules that parse_schedule
+    can't see are enforced here, each as a rejected BLE write (org.bluez.Error.Failed):
+    an `add`/`commit` needs an open draft, and a draft holds at most MAX_REMINDERS.
+    """
+    global _draft
+    if op.verb == "clear":
+        _draft = []
+    elif op.verb == "add":
+        if _draft is None:
+            raise DBusError("org.bluez.Error.Failed", "add without a clear first")
+        if len(_draft) >= MAX_REMINDERS:
+            raise DBusError(
+                "org.bluez.Error.Failed", f"more than {MAX_REMINDERS} reminders"
+            )
+        _draft.append(op.reminder)
+    elif op.verb == "commit":
+        if _draft is None:
+            raise DBusError("org.bluez.Error.Failed", "commit without a clear first")
+        _commit(name, state.with_schedule(_draft))  # may raise on a save failure
+        logger.info(f"Schedule committed: {len(_draft)} reminder(s)")
+        _draft = None
+
+
+def _maybe_fire_schedule(now: float | None = None) -> None:
+    """Fire any schedule reminders due this local minute (step 10).
+
+    Called once a second from the main loop. We act only when the local minute
+    changes, so each reminder fires once; the very first change after start (or
+    after the clock first syncs) only sets the baseline, so a minute that
+    already passed while we were down isn't replayed.
+    """
+    global _last_fire_minute
+    if not state.clock_synced:  # no local time yet; wait for a clock write
+        return
+    local = state.local_now(now)
+    minute = (local.year, local.month, local.day, local.hour, local.minute)
+    if minute == _last_fire_minute:
+        return
+    first = _last_fire_minute is None
+    _last_fire_minute = minute
+    if first:
+        return  # baseline only; fire from the next minute on
+    for r in reminders_due_at(state, local):
+        logger.info(f"Reminder due {local:%H:%M}: {r.line1!r} / {r.line2!r}")
+        _run(bridge.show(r.line1, r.line2, r.beep, r.hold))
+
+
 def notify_press(server: BlessServer, count: int) -> None:
     """Set `press` to the new count and notify subscribed phones.
 
@@ -252,7 +324,7 @@ async def main(use_real_bridge: bool) -> None:
     # Phone -> device: write only. Protocol.md Pairing: every characteristic
     # needs an encrypted (paired) link, so an unpaired phone can't write.
     # bless maps write_encryption_required to BlueZ's "encrypt-write" flag.
-    for uuid in (MESSAGE_UUID, CLOCK_UUID, CONFIG_UUID):
+    for uuid in (MESSAGE_UUID, CLOCK_UUID, CONFIG_UUID, SCHEDULE_UUID):
         await server.add_new_characteristic(
             SERVICE_UUID,
             uuid,
@@ -291,7 +363,9 @@ async def main(use_real_bridge: bool) -> None:
     try:
         while True:
             await asyncio.sleep(1)
-            _maybe_reset()
+            now = time.time()
+            _maybe_reset(now)
+            _maybe_fire_schedule(now)
     finally:
         # Runs on Ctrl+C too, so BlueZ is left clean.
         if pairing is not None:

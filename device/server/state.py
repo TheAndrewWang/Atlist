@@ -22,7 +22,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Optional
 
-from protocol import Clock, Config
+from protocol import Clock, Config, Reminder
 
 logger = logging.getLogger(__name__)
 
@@ -40,15 +40,26 @@ class State:
     # None until a config (with reset_hours) anchors it, so a reboot doesn't
     # forget where the cycle was (step 8).
     last_reset: Optional[float] = None
+    # True once the phone has sent a `clock`. Schedule reminders need local
+    # time, so they don't fire until this is set (step 10). A 0.0 clock_skew
+    # is a valid synced state, so a separate flag is needed, not skew != 0.
+    clock_synced: bool = False
+    # The committed schedule (step 10). The in-progress draft is memory-only,
+    # in ble_server; only a `commit` lands here and gets persisted.
+    schedule: tuple[Reminder, ...] = ()
 
     def with_clock(self, clock: Clock, now: Optional[float] = None) -> "State":
         """Return a copy synced to a `clock` write received at system time `now`."""
         now = time.time() if now is None else now
         return replace(self, clock_skew=clock.epoch - now,
-                       offset_minutes=clock.offset_minutes)
+                       offset_minutes=clock.offset_minutes, clock_synced=True)
 
     def with_config(self, config: Config) -> "State":
         return replace(self, config=config)
+
+    def with_schedule(self, reminders) -> "State":
+        """Return a copy whose committed schedule is `reminders`."""
+        return replace(self, schedule=tuple(reminders))
 
     def with_reset(self, now: Optional[float] = None) -> "State":
         """Anchor the reset cycle at system time `now` (default: real now)."""
@@ -75,11 +86,14 @@ def _from_json(data: dict) -> State:
         raise TypeError(f"expected a JSON object, got {type(data).__name__}")
     config = data.get("config")
     last_reset = data.get("last_reset")
+    schedule = data.get("schedule") or ()
     return State(
         clock_skew=float(data.get("clock_skew", 0.0)),
         offset_minutes=int(data.get("offset_minutes", 0)),
         config=Config(**config) if config is not None else None,
         last_reset=float(last_reset) if last_reset is not None else None,
+        clock_synced=bool(data.get("clock_synced", False)),
+        schedule=tuple(Reminder(**r) for r in schedule),
     )
 
 
@@ -134,3 +148,19 @@ def reset_is_due(state: State, now: Optional[float] = None) -> bool:
         return False
     now = time.time() if now is None else now
     return now >= state.last_reset + state.config.reset_hours * 3600
+
+
+def reminders_due_at(state: State, local_dt: datetime) -> list[Reminder]:
+    """Committed reminders that fire at `local_dt` (step 10).
+
+    A reminder fires when `days` has a `1` for `local_dt`'s weekday (Monday
+    first, so datetime.weekday() indexes it directly) and its `time` equals
+    `local_dt`'s HH:MM. Pure: ble_server decides *when* to call this and how
+    often each minute, so there's no double-fire here.
+    """
+    weekday = local_dt.weekday()  # Monday = 0 .. Sunday = 6
+    minute_of_day = local_dt.hour * 60 + local_dt.minute
+    return [
+        r for r in state.schedule
+        if r.days[weekday] == "1" and r.time_min == minute_of_day
+    ]

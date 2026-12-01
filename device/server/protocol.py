@@ -10,10 +10,12 @@ from dataclasses import dataclass
 
 MAX_TEXT = 16  # LCD width (Protocol.md, Rules)
 SEPARATOR = "|"
+MAX_REMINDERS = 20  # schedule cap per device (proposals/schedule-protocol.md)
 
 # Digits only: no spaces, no "+", no "1.0". int() alone would accept " 1" and "+1".
 _UNSIGNED = re.compile(r"[0-9]+")
 _SIGNED = re.compile(r"-?[0-9]+")
+_HHMM = re.compile(r"([0-9]{2}):([0-9]{2})")
 
 
 class ProtocolError(ValueError):
@@ -41,6 +43,28 @@ class Config:
     rest2: str
     reset_hours: int  # 1-168
     high_priority: int  # 0 = off, 1 = on
+
+
+@dataclass(frozen=True)
+class Reminder:
+    time_min: int  # local time it fires, minutes from midnight (0-1439)
+    days: str  # 7 chars of "0"/"1", Monday first; "1" = fires that day
+    line1: str
+    line2: str
+    beep: int  # 0 = off, 1 = on
+    hold: int  # 0 = until pressed, 1 = 1 hour, 2 = until next reminder
+
+
+@dataclass(frozen=True)
+class ScheduleOp:
+    """One `schedule` write: start a draft, add to it, or make it live.
+
+    The phone replaces a device's whole schedule with `clear`, then one `add`
+    per reminder, then `commit` (proposals/schedule-protocol.md). `clear` and
+    `commit` carry no reminder; `add` carries one.
+    """
+    verb: str  # "clear" | "add" | "commit"
+    reminder: Reminder | None = None
 
 
 # --- Shared helpers -----------------------------------------------------------
@@ -131,3 +155,57 @@ def encode_press(count: int) -> bytes:
     if count < 0:
         raise ProtocolError(f"press count can't be negative: {count}")
     return str(count).encode("ascii")
+
+
+def _time_min(field: str) -> int:
+    """`HH:MM` (00:00-23:59) -> minutes from midnight."""
+    m = _HHMM.fullmatch(field)
+    if not m:
+        raise ProtocolError(f"time must be HH:MM, got {field!r}")
+    hours, minutes = int(m.group(1)), int(m.group(2))
+    if hours > 23 or minutes > 59:
+        raise ProtocolError(f"time out of range: {field}")
+    return hours * 60 + minutes
+
+
+def _days(field: str) -> str:
+    """Exactly 7 characters, each `0` or `1` (Monday first)."""
+    if len(field) != 7 or any(c not in "01" for c in field):
+        raise ProtocolError(f"days must be 7 of 0/1, got {field!r}")
+    return field
+
+
+def parse_schedule(data: bytes) -> ScheduleOp:
+    """One schedule write: `clear`, `add|time|days|line1|line2|beep|hold`, or
+    `commit`, e.g. b"add|08:00|1111111|TAKE MEDS|With breakfast|1|0".
+
+    Checks only the shape and fields here; the stateful rules (an `add` or
+    `commit` needs an open draft, and the 20-reminder cap) live in ble_server,
+    which holds the draft.
+    """
+    try:
+        text = bytes(data).decode("ascii")
+    except UnicodeDecodeError:
+        raise ProtocolError("payload is not ASCII") from None
+    fields = text.split(SEPARATOR)
+    verb = fields[0]
+    if verb in ("clear", "commit"):
+        if len(fields) != 1:
+            raise ProtocolError(f"{verb} takes no fields, got {len(fields) - 1}")
+        return ScheduleOp(verb=verb)
+    if verb == "add":
+        if len(fields) != 7:
+            raise ProtocolError(f"add needs 6 fields, got {len(fields) - 1}")
+        _, time, days, line1, line2, beep, hold = fields
+        return ScheduleOp(
+            verb="add",
+            reminder=Reminder(
+                time_min=_time_min(time),
+                days=_days(days),
+                line1=_text(line1, "line1"),
+                line2=_text(line2, "line2"),
+                beep=_number(beep, "beep", 0, 1),
+                hold=_number(hold, "hold", 0, 2),
+            ),
+        )
+    raise ProtocolError(f"unknown schedule verb {verb!r}")

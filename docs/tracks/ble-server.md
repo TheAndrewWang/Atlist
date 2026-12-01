@@ -108,13 +108,24 @@ It's the device's Bluetooth side. The UNO Q's Bluetooth is on its Linux side, no
   - Run on the board: `sudo ./install-service.sh` (needs a real terminal for `sudo`). Logs: `journalctl -u atlist-ble-server -f`.
 - **Checkpoint:** unplug the UNO Q and plug it back in. It advertises without anyone logging in.
 
-### [ ] 10. Schedule (waits until the team adds the schedule section to Protocol.md)
+### [ ] 10. Schedule
+- **Unblocked 2026-12-01:** the team agreed the Schedule contract; it's now the `schedule` characteristic in `docs/Protocol.md` (see `docs/proposals/schedule-protocol.md` for the rationale).
+- **Build:** parse `clear` / `add` / `commit`, stage the draft in memory and swap it in atomically on `commit`, persist the committed schedule in `state.json`, and fire each reminder on local time via `bridge.show(...)`. Cap 20 reminders; no catch-up for a time that passed while off; don't fire until a `clock` has arrived.
+- **Checkpoint:** from nRF Connect, write `clear`, an `add|HH:MM|…` for a minute a minute or two ahead, then `commit`. Send a `clock`. At that local minute the LCD shows the reminder (with a beep if set). Restart the server and confirm the schedule reloads from `state.json`.
 
 ---
 
 ## Progress log
 
 Newest entry first. At the end of each session, write what you finished, what's half-done, and the next action.
+
+- **2026-12-01 (later): Step 10 (schedule) agreed + coded + unit-tested; NOT checkpointed on hardware.**
+  - **Agreed:** all three owners signed off the schedule contract (Andrew's draft + the server-track `commit` refinement). Moved it from Protocol.md's "Future contract changes" into a real **`schedule` characteristic** (`…0005`), and marked `docs/proposals/schedule-protocol.md` AGREED (kept as the rationale/decision record).
+  - **What:** `schedule` is write-only + encrypted like the other three. `protocol.py` gains `Reminder`, `ScheduleOp` and `parse_schedule` (verb `clear`/`add`/`commit`; validates `HH:MM`, 7-char Mon-first `days`, text/number rules). `state.py` gains `State.schedule` (committed reminders, persisted in `state.json`), a `clock_synced` flag (reminders need local time), `with_schedule`, and the pure `reminders_due_at(state, local_dt)`. `ble_server.py` holds the **draft** in memory (`_draft`): `clear` opens it, `add` appends (rejects >20 or no open draft), `commit` swaps it into the live schedule atomically — so a dropped sync never leaves a partial schedule live. A per-second `_maybe_fire_schedule()` fires due reminders via `bridge.show(...)`, baselines the current minute on start/first clock (no catch-up), and does nothing until a `clock` arrives.
+  - **Tests:** new `test_schedule.py` (parse verbs/validation, `reminders_due_at`, schedule + `clock_synced` persistence incl. old-file defaults). **120 pass** from `device/server/`. The draft state machine + firing baseline live in `ble_server.py` (needs bless), so they're checked on hardware, not unit-tested.
+  - **NOT done:** the on-device checkpoint (write `clear`/`add`/`commit`, send `clock`, see the reminder fire on the LCD at its minute, and survive a restart). **Step 10 checkbox left unticked** until that passes.
+  - **App side:** the agreed change is that the app now ends each sync with `commit` (one line); confirm the `app` branch does that.
+  - **Next:** run the step 10 checkpoint on the board (alongside the still-pending step 7/8/9 checkpoints). Then the only Protocol item left open is the **Status** future change.
 
 - **2026-12-01: Step 9 (run on boot) coded as a systemd service; NOT installed/checkpointed.**
   - **What:** `device/server/atlist-ble-server.service` (a system unit template) + `device/server/install-service.sh`. The script reads the checkout's owner and `~/atlist-venv` (override `ATLIST_VENV`), substitutes the `@USER@`/`@WORKDIR@`/`@PYTHON@` placeholders, installs to `/etc/systemd/system/`, `daemon-reload`, `enable --now`. Unit: `Type=simple`, runs as the checkout owner (not root, so BlueZ/Bridge see the same user + `netdev` group as a hand-run), `ExecStart=<venv>/python ble_server.py --bridge real`, `After=bluetooth.service arduino-router.service`, `Wants=bluetooth.service`, `Restart=always`/`RestartSec=3`, `WantedBy=multi-user.target`.
