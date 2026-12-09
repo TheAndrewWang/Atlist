@@ -4,7 +4,7 @@
 
 Atlist is a set of small table-top or wall-mounted devices, each about the size of a clock radio. Each device represents a given repetitive daily task, such as taking medication, brushing teeth, drinking water, or taking keys and wallet.
 
-![Atlist enclosure CAD model](images/enclosure-cad.png)
+![Atlist device](CAD%20pic.png)
 
 Each device sits where its task most commonly occurs (i.e. the medication device sits next to the medicine cabinet). Said task is displayed on a small screen. The patient/client presses a large button to check the task off which adds a check mark on the screen that they already did that task. After a set amount of time the device resets to "not done" for the next cycle.
 
@@ -84,7 +84,7 @@ The pins are set by how the parts were soldered to the shield. Trace each connec
 | D5, GND | Button |
 | D8, GND | Speaker |
 
-![Wiring diagram](images/wiring-diagram.png)
+![Atlist device](Circuit%20pic.png)
 
 ## Button
 
